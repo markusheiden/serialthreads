@@ -12,8 +12,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
+import java.util.ArrayDeque;
 import java.util.Deque;
-import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -173,7 +173,7 @@ public abstract class AbstractClassInfoCache implements IClassInfoCache {
     public void addClassInfo(String className, byte[] byteCode) {
         // Scan not yet loaded class with ASM to avoid circular class loading.
         logger.debug("  Direct ASM scan of {}", className);
-        var toProcess = new LinkedList<String>();
+        var toProcess = new ArrayDeque<String>();
         var classInfo = process(scanClass(read(new ClassReader(byteCode)), toProcess), toProcess);
         classes.putIfAbsent(className, classInfo);
     }
@@ -211,14 +211,14 @@ public abstract class AbstractClassInfoCache implements IClassInfoCache {
         logger.debug("Computing interruptible status for class {}", owner);
 
         try {
-            var toProcess = new LinkedList<String>();
+            var toProcess = new ArrayDeque<String>();
             return process(scan(owner, toProcess), toProcess);
         } catch (IOException e) {
             throw new MissingClassException("Referenced class " + owner + " not found", e);
         }
     }
 
-    private ClassInfo process(ClassInfo result, LinkedList<String> toProcess) {
+    private ClassInfo process(ClassInfo result, Deque<String> toProcess) {
         while (!toProcess.isEmpty()) {
             var className = toProcess.pollFirst();
             if (!result.hasSuperClass(className)) {
