@@ -11,6 +11,7 @@ public class TestMergedReturn implements IRunnable {
     public String valueFirst = "";
     public String valueSecond = "";
 
+    @Override
     @Interruptible
     public void run() {
         valueFirst = method(true);

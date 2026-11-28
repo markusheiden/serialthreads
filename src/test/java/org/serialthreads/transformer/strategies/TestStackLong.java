@@ -16,6 +16,7 @@ public class TestStackLong implements IRunnable {
     public long value = -1;
     public long valueDeep = -1;
 
+    @Override
     @Interruptible
     public void run() {
         // One long on the operand stack across the interrupt: fast stack storage.

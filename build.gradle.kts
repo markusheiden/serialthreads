@@ -61,9 +61,9 @@ dependencies {
 
 tasks.withType<JavaCompile>().configureEach {
     options.errorprone {
-        // Check just the null safety.
+        // Check just the null safety and missing @Override annotations.
         disableAllChecks = true
-        error("NullAway")
+        error("NullAway", "MissingOverride")
         option("NullAway:AnnotatedPackages", "org.serialthreads")
         option("NullAway:JSpecifyMode", "true")
     }

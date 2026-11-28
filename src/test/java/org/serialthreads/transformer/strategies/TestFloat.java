@@ -24,6 +24,7 @@ public class TestFloat implements IRunnable {
         this.init = init;
     }
 
+    @Override
     @Interruptible
     public void run() {
         float local0 = init;

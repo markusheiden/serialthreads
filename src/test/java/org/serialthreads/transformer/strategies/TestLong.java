@@ -24,6 +24,7 @@ public class TestLong implements IRunnable {
         this.init = init;
     }
 
+    @Override
     @Interruptible
     public void run() {
         long local0 = init;

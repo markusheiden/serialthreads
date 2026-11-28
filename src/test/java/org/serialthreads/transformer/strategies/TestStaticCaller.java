@@ -11,6 +11,7 @@ public class TestStaticCaller implements IRunnable {
     public int valueLocal = -1;
     public int valueOwner = -1;
 
+    @Override
     @Interruptible
     public void run() {
         valueLocal = staticLocal(42, this);

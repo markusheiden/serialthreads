@@ -10,6 +10,7 @@ import org.serialthreads.context.IRunnable;
 public class TestException implements IRunnable {
     public int value = -1;
 
+    @Override
     @Interruptible
     public void run() {
         var v = Math.round(1.1F);

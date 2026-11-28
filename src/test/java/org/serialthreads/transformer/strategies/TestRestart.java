@@ -11,6 +11,7 @@ public class TestRestart implements IRunnable {
     public int runs = 0;
     public int value = 0;
 
+    @Override
     @Interruptible
     public void run() {
         runs++;

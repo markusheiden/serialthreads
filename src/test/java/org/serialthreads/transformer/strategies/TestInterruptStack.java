@@ -10,6 +10,7 @@ import org.serialthreads.context.IRunnable;
 public class TestInterruptStack implements IRunnable {
     public int value = -1;
 
+    @Override
     @Interruptible
     public void run() {
         value = method(40);

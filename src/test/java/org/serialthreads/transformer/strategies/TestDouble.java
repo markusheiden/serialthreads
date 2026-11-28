@@ -24,6 +24,7 @@ public class TestDouble implements IRunnable {
         this.init = init;
     }
 
+    @Override
     @Interruptible
     public void run() {
         double local0 = init;

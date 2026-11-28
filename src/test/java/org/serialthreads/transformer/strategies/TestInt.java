@@ -24,6 +24,7 @@ public class TestInt implements IRunnable {
         this.init = init;
     }
 
+    @Override
     @Interruptible
     public void run() {
         int local0 = init;

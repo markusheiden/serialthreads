@@ -16,6 +16,7 @@ public class TestStackDouble implements IRunnable {
     public double value = -1;
     public double valueDeep = -1;
 
+    @Override
     @Interruptible
     public void run() {
         // One double on the operand stack across the interrupt: fast stack storage.

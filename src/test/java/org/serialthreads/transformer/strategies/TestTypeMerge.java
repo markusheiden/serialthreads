@@ -14,6 +14,7 @@ public class TestTypeMerge implements IRunnable {
     // Deliberately not final, so that the ternary operator does not get folded by javac.
     private boolean flag = true;
 
+    @Override
     @Interruptible
     public void run() {
         // Force a frame merge of the two subclasses, so that their common super class gets computed.
