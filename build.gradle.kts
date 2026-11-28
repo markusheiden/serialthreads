@@ -60,10 +60,65 @@ dependencies {
 }
 
 tasks.withType<JavaCompile>().configureEach {
+    // Fail on the warnings of Error Prone too.
+    options.compilerArgs.add("-Werror")
     options.errorprone {
-        // Check just the null safety and missing @Override annotations.
-        disableAllChecks = true
+        // Enable all checks, including the ones disabled by default and the suggestions.
+        allDisabledChecksAsWarnings = true
+        allSuggestionsAsWarnings = true
         error("NullAway", "MissingOverride")
+        // Checks with findings in the code.
+        disable(
+            "AddNullMarkedToClass",
+            "AvoidObjectArrays",
+            "BanClassLoader",
+            "BooleanParameter",
+            "CatchAndPrintStackTrace",
+            "CatchingUnchecked",
+            "ChainingConstructorIgnoresParameter",
+            "ConstantField",
+            "DefaultCharset",
+            "EqualsMissingNullable",
+            "FieldCanBeFinal",
+            "IdentifierName",
+            "ImmutableMemberCollection",
+            "InconsistentOverloads",
+            "InterruptedExceptionSwallowed",
+            "InvalidLink",
+            "Java8ApiChecker",
+            "JdkObsolete",
+            "MethodCanBeStatic",
+            "MultipleTopLevelClasses",
+            "MutablePublicArray",
+            "NonApiType",
+            "NonAtomicVolatileUpdate",
+            "NonFinalStaticField",
+            "NotJavadoc",
+            "OperatorPrecedence",
+            "PreferredInterfaceType",
+            "PrivateConstructorForUtilityClass",
+            "RedundantNullCheck",
+            "ReferenceEquality",
+            "RemoveUnusedImports",
+            "StaticAssignmentInConstructor",
+            "StringCaseLocaleUsage",
+            "StringSplitter",
+            "SuppressWarningsWithoutExplanation",
+            "SystemOut",
+            "ThreadPriorityCheck",
+            "ThrowsUncheckedException",
+            "TraditionalJavadocToMarkdown",
+            "UngroupedOverloads",
+            "UnnecessaryFinal",
+            "UnusedMethod",
+            "UnusedVariable",
+            "Var",
+            "VarWithPrimitive",
+            "VoidMissingNullable",
+            "VoidUsed",
+            "WaitNotInLoop",
+            "YodaCondition"
+        )
         option("NullAway:AnnotatedPackages", "org.serialthreads")
         option("NullAway:JSpecifyMode", "true")
     }
