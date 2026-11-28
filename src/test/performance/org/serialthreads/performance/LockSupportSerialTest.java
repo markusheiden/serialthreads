@@ -1,5 +1,6 @@
 package org.serialthreads.performance;
 
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 
 import java.util.concurrent.locks.LockSupport;
@@ -31,8 +32,7 @@ class LockSupportSerialTest extends AbstractPerformanceTest {
     }
 
     private class ConcurrentSerialCounter extends Counter {
-        @SuppressWarnings("NullAway.Init")
-        private Thread next;
+        private @Nullable Thread next;
 
         ConcurrentSerialCounter(int number) {
             super(number);
@@ -48,7 +48,7 @@ class LockSupportSerialTest extends AbstractPerformanceTest {
         }
 
         @Override
-        protected final void tick(long count) throws Exception {
+        protected final void tick(long count) {
             LockSupport.unpark(next);
             LockSupport.park();
         }
