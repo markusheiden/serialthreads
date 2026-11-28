@@ -7,6 +7,7 @@ import org.objectweb.asm.MethodVisitor;
 import java.util.Map;
 import java.util.TreeMap;
 
+import static java.util.Objects.requireNonNull;
 import static org.objectweb.asm.Opcodes.ACC_INTERFACE;
 import static org.objectweb.asm.Opcodes.ASM9;
 
@@ -16,8 +17,7 @@ import static org.objectweb.asm.Opcodes.ASM9;
 public class ClassInfoVisitor extends ClassVisitor {
     private boolean isInterface;
     // Are set by visit(), which is called first.
-    @SuppressWarnings("NullAway.Init")
-    private String className;
+    private @Nullable String className;
     private @Nullable String superClassName;
     private String @Nullable [] interfaceNames;
 
@@ -49,7 +49,7 @@ public class ClassInfoVisitor extends ClassVisitor {
     }
 
     public String getClassName() {
-        return className;
+        return requireNonNull(className, "Class has not been visited");
     }
 
     public @Nullable String getSuperClassName() {
