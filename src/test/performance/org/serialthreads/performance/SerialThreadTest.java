@@ -1,18 +1,20 @@
 package org.serialthreads.performance;
 
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.serialthreads.Interrupt;
 import org.serialthreads.Interruptible;
 import org.serialthreads.agent.Transform;
 import org.serialthreads.context.SimpleSerialThreadManager;
 
+import static java.util.Objects.requireNonNull;
+
 /**
  * Test to analyze performance of threading with serial threads.
  */
 @Transform(classPrefixes = "org.serialthreads.performance")
 class SerialThreadTest extends AbstractPerformanceTest {
-    @SuppressWarnings("NullAway.Init")
-    private Thread managerThread;
+    private @Nullable Thread managerThread;
     private volatile boolean ready;
     private final Object lock = new Object();
 
@@ -67,7 +69,7 @@ class SerialThreadTest extends AbstractPerformanceTest {
 
     @Override
     protected void doJoinThreads() throws Exception {
-        managerThread.join();
+        requireNonNull(managerThread, "Threads have not been started").join();
     }
 
     static class SerialCounter extends Counter {
