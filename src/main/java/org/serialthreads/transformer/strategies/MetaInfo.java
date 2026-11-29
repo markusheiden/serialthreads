@@ -38,7 +38,7 @@ public class MetaInfo {
     /**
      * Tags.
      */
-    public final Set<Object> tags = new HashSet<>();
+    public final Set<String> tags = new HashSet<>();
 
     /**
      * Constructor.
