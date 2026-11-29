@@ -9,7 +9,7 @@ import java.util.Arrays;
  * Used to store the content of a stack frame.
  */
 public final class StackFrame implements Serializable {
-    public static int DEFAULT_FRAME_SIZE = 64;
+    public static final int DEFAULT_FRAME_SIZE = 64;
     public static final int FAST_FRAME_SIZE = 8;
 
     public Stack stack;
