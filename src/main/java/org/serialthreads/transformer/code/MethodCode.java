@@ -203,9 +203,8 @@ public final class MethodCode {
      *         Class info cache.
      */
     public static boolean isRun(ClassNode clazz, MethodNode method, IClassInfoCache classInfoCache) {
-        // TODO 2009-11-04 mh: Remove special handling for clazz == null.
         return
-                (clazz == null || classInfoCache.hasSuperClass(clazz.name, IRUNNABLE_NAME)) &&
+                classInfoCache.hasSuperClass(clazz.name, IRUNNABLE_NAME) &&
                 method.name.equals("run") &&
                 method.desc.equals("()V");
     }
@@ -306,7 +305,6 @@ public final class MethodCode {
      */
     public static List<AbstractInsnNode> returnInstructions(MethodNode method) {
         var result = new ArrayList<AbstractInsnNode>();
-        // TODO markus 2023-05-12: Why toArray()?
         for (var instruction : method.instructions) {
             if (isReturn(instruction)) {
                 result.add(instruction);
