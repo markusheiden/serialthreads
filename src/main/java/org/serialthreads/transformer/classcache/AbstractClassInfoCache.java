@@ -21,6 +21,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import static org.objectweb.asm.ClassReader.SKIP_CODE;
 import static org.objectweb.asm.ClassReader.SKIP_DEBUG;
 import static org.objectweb.asm.ClassReader.SKIP_FRAMES;
+import static org.objectweb.asm.Opcodes.H_INVOKEVIRTUAL;
 import static org.objectweb.asm.Type.ARRAY;
 import static org.objectweb.asm.Type.OBJECT;
 import static org.serialthreads.transformer.code.MethodCode.methodName;
@@ -128,7 +129,11 @@ public abstract class AbstractClassInfoCache implements IClassInfoCache {
 
     @Override
     public boolean isInterruptible(Handle method) {
-        // TODO 2014-06-02 mh: Check tag for invoke?
+        if (method.getTag() < H_INVOKEVIRTUAL) {
+            // Field handles (H_GETFIELD, H_GETSTATIC, H_PUTFIELD, H_PUTSTATIC) are not interruptible.
+            return false;
+        }
+
         return isInterruptible(method.getOwner(), method.getName(), method.getDesc());
     }
 
