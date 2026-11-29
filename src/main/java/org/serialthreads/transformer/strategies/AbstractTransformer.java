@@ -317,7 +317,7 @@ public abstract class AbstractTransformer implements ITransformer {
 
         // Make class implement ITransformedRunnable.
         if (clazz.interfaces.contains(ITRANSFORMED_RUNNABLE_NAME)) {
-            throw new NotTransformableException("Custom classes may not not implement ITransformedRunnable. Implement IRunnable instead.");
+            throw new NotTransformableException("Custom classes must not implement ITransformedRunnable. Implement IRunnable instead.");
         }
 
         clazz.interfaces.add(ITRANSFORMED_RUNNABLE_NAME);
