@@ -40,6 +40,6 @@ public class MethodInfoVisitor extends MethodVisitor {
     @Override
     public void visitEnd() {
         var method = new MethodInfo(methodAccess, methodName, methodDesc, methodAnnotations);
-        methods.put(method.getId(), method);
+        methods.put(method.id(), method);
     }
 }

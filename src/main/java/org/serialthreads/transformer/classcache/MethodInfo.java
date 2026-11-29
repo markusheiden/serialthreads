@@ -4,45 +4,35 @@ import org.objectweb.asm.Type;
 
 import java.util.Set;
 
-import static com.github.cowwoc.requirements10.java.DefaultJavaValidators.requireThat;
 import static org.objectweb.asm.Opcodes.ACC_PRIVATE;
 import static org.objectweb.asm.Opcodes.ACC_STATIC;
 
 /**
  * Method info for methods of scanned classes.
+ * Immutable.
+ *
+ * @param access
+ *         Access flags of method.
+ * @param name
+ *         Name of method.
+ * @param desc
+ *         Method descriptor.
+ * @param annotations
+ *         Types of the annotations of this method.
  */
-public class MethodInfo {
-    private final int access;
-    private final String id;
-    private final String name;
-    private final String desc;
-    private final Set<Type> annotations;
-
+public record MethodInfo(int access, String name, String desc, Set<Type> annotations) {
     /**
      * Constructor.
-     *
-     * @param access
-     *         Access flags of method.
-     * @param name
-     *         Name of method.
-     * @param desc
-     *         Method descriptor.
-     * @param annotations
-     *         Descriptors of the type of the annotations of this method.
      */
-    public MethodInfo(int access, String name, String desc, Set<Type> annotations) {
-        this.access = access;
-        this.id = name + desc;
-        this.name = name;
-        this.desc = desc;
-        this.annotations = Set.copyOf(annotations);
+    public MethodInfo {
+        annotations = Set.copyOf(annotations);
     }
 
     /**
      * ID of method: name + desc.
      */
-    public String getId() {
-        return id;
+    public String id() {
+        return name + desc;
     }
 
     /**
@@ -60,31 +50,10 @@ public class MethodInfo {
     }
 
     /**
-     * Name of method.
-     */
-    public String getName() {
-        return name;
-    }
-
-    /**
      * Is this method a constructor or a class initializer?
      */
     public boolean isInitializer() {
         return name.startsWith("<");
-    }
-
-    /**
-     * Method descriptor.
-     */
-    public String getDesc() {
-        return desc;
-    }
-
-    /**
-     * Type of all annotations of this method.
-     */
-    public Set<Type> getAnnotations() {
-        return annotations;
     }
 
     /**
@@ -97,18 +66,8 @@ public class MethodInfo {
         return annotations.contains(annotationType);
     }
 
-    /**
-     * Copy this method info.
-     */
-    public MethodInfo copy() {
-        var result = new MethodInfo(access, name, desc, annotations);
-
-        requireThat(result.getId(), "result.getId()").isEqualTo(getId(), "getId()");
-        return result;
-    }
-
     @Override
     public String toString() {
-        return "Method info " + getId();
+        return "Method info " + id();
     }
 }

@@ -19,10 +19,10 @@ class MethodInfoTest {
     void testDefault() {
         var info = new MethodInfo(ACC_PRIVATE, "name", "desc", Set.of(INT_TYPE));
 
-        assertThat(info.getId()).isEqualTo("namedesc");
-        assertThat(info.getName()).isEqualTo("name");
-        assertThat(info.getDesc()).isEqualTo("desc");
-        assertThat(info.getAnnotations()).containsOnly(INT_TYPE);
+        assertThat(info.id()).isEqualTo("namedesc");
+        assertThat(info.name()).isEqualTo("name");
+        assertThat(info.desc()).isEqualTo("desc");
+        assertThat(info.annotations()).containsOnly(INT_TYPE);
         assertThat(info.isPrivate()).isTrue();
         assertThat(info.isStatic()).isFalse();
         assertThat(info.isInitializer()).isFalse();
@@ -43,22 +43,10 @@ class MethodInfoTest {
     }
 
     @Test
-    void testGetAnnotations_immutable() {
+    void testAnnotations_immutable() {
         var info = new MethodInfo(ACC_PRIVATE, "name", "desc", new HashSet<>(Set.of(INT_TYPE)));
 
         assertThatExceptionOfType(UnsupportedOperationException.class)
-                .isThrownBy(() -> info.getAnnotations().add(Type.getType(getClass())));
-    }
-
-    @Test
-    void testCopy() {
-        var info = new MethodInfo(ACC_PRIVATE, "name", "desc", Set.of(INT_TYPE));
-        var copy = info.copy();
-
-        assertThat(copy.getId()).isEqualTo(info.getId());
-        assertThat(copy.getName()).isEqualTo(info.getName());
-        assertThat(copy.getDesc()).isEqualTo(info.getDesc());
-        assertThat(copy.getAnnotations()).isEqualTo(info.getAnnotations());
-        assertThat(copy.isPrivate()).isTrue();
+                .isThrownBy(() -> info.annotations().add(Type.getType(getClass())));
     }
 }

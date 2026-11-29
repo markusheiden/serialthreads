@@ -146,8 +146,7 @@ All medium severity findings have been fixed.
   deleted; `DebugPrinter`'s
   `index.toUpperCase()` is a no-op on digits; `StackFrame.DEFAULT_FRAME_SIZE` is a
   mutable `public static` non-final.
-- **C21 (low).** Analyzer/classcache micro-cleanups: `MethodInfo.copy()` is pointless
-  (deeply immutable class);
+- **C21 (low).** Analyzer micro-cleanups:
   `ExtendedAnalyzer` duplicates array-copy logic in `getFrames()`/`analyze()`;
   `ExtendedFrame.removeLocalFromStack` copies the whole frame though only the stack
   needs snapshotting.

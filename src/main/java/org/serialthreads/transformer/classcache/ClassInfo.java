@@ -81,9 +81,9 @@ public record ClassInfo(
                 anyMethodIsInterruptible);
 
         for (var method : methods.values()) {
-            if (isInterrupt(method) && !method.getDesc().equals("()V")) {
+            if (isInterrupt(method) && !method.desc().equals("()V")) {
                 throw new NotTransformableException(
-                        "Interrupt method " + method.getId() + " in class " + className +
+                        "Interrupt method " + method.id() + " in class " + className +
                         " must not have parameters nor a return value");
             }
         }
@@ -178,8 +178,8 @@ public record ClassInfo(
 
             var ownerMethod = getMethodInfo(methodId);
             if (ownerMethod == null) {
-                // Copy inherited method info to this class.
-                allMethods.put(methodId, method.copy());
+                // Inherit the (immutable) method info.
+                allMethods.put(methodId, method);
             } else if (method.isStatic() || ownerMethod.isStatic() || ownerMethod.isPrivate()) {
                 // The method of this class does not override the method of the super class, it just hides it.
             } else if (isInterruptible(method) != isInterruptible(ownerMethod)) {

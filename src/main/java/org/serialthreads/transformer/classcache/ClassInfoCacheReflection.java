@@ -69,7 +69,7 @@ public class ClassInfoCacheReflection extends AbstractClassInfoCache {
                         .collect(toSet());
 
                 var info = new MethodInfo(method.getModifiers(), name, desc, annotations);
-                methodInfos.put(info.getId(), info);
+                methodInfos.put(info.id(), info);
             }
 
             var constructors = clazz.getDeclaredConstructors();
@@ -79,7 +79,7 @@ public class ClassInfoCacheReflection extends AbstractClassInfoCache {
                 var annotations = Set.<Type>of();
 
                 var info = new MethodInfo(constructor.getModifiers(), name, desc, annotations);
-                methodInfos.put(info.getId(), info);
+                methodInfos.put(info.id(), info);
             }
 
             var name = "<clinit>";
@@ -87,7 +87,7 @@ public class ClassInfoCacheReflection extends AbstractClassInfoCache {
             var annotations = Set.<Type>of();
 
             var info = new MethodInfo(ACC_STATIC, name, desc, annotations);
-            methodInfos.put(info.getId(), info);
+            methodInfos.put(info.id(), info);
 
             var classInfo = new ClassInfo(clazz.isInterface(), className, superClassName, methodInfos);
             if (clazz.getSuperclass() != null) {
