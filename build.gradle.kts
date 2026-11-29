@@ -67,6 +67,8 @@ tasks.withType<JavaCompile>().configureEach {
         allDisabledChecksAsWarnings = true
         allSuggestionsAsWarnings = true
         error("NullAway", "MissingOverride")
+        // Crashes in IntelliJ: its javac file manager throws instead of returning null for missing platform classes.
+        disable("BootclasspathShadowing")
         // Checks with findings in the code.
         disable(
             "AddNullMarkedToClass",
