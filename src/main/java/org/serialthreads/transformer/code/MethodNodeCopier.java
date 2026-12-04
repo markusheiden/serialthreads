@@ -37,7 +37,7 @@ public class MethodNodeCopier {
     public static MethodNode copy(MethodNode method) {
         var exceptions = method.exceptions.toArray(String[]::new);
         var result = new MethodNode(ASM9, method.access, method.name, method.desc, method.signature, exceptions) {
-            /**
+            /*
              * Label remapping.
              * Old label -> new label.
              */

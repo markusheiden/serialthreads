@@ -90,7 +90,6 @@ tasks.withType<JavaCompile>().configureEach {
             "MutablePublicArray",
             "NonAtomicVolatileUpdate",
             "NonFinalStaticField",
-            "NotJavadoc",
             "OperatorPrecedence",
             "PreferredInterfaceType",
             "PrivateConstructorForUtilityClass",
