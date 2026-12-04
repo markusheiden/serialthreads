@@ -108,7 +108,6 @@ tasks.withType<JavaCompile>().configureEach {
             "ThrowsUncheckedException",
             "TraditionalJavadocToMarkdown",
             "UngroupedOverloads",
-            "UnnecessaryFinal",
             "UnusedMethod",
             "UnusedVariable",
             "Var",

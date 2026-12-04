@@ -106,7 +106,7 @@ public class ExtendedVerifier extends SimpleVerifier {
     }
 
     @Override
-    protected boolean isInterface(final Type t) {
+    protected boolean isInterface(Type t) {
         if (t.equals(currentClass)) {
             return isInterface;
         }
@@ -123,7 +123,7 @@ public class ExtendedVerifier extends SimpleVerifier {
     }
 
     @Override
-    protected boolean isAssignableFrom(final Type t, final Type u) {
+    protected boolean isAssignableFrom(Type t, Type u) {
         if (t.equals(u)) {
             return true;
         }

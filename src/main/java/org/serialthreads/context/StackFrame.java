@@ -236,7 +236,7 @@ public final class StackFrame implements Serializable {
             return old;
         }
 
-        final var result = new @Nullable Object[size];
+        var result = new @Nullable Object[size];
         System.arraycopy(old, 0, result, 0, old.length);
         return result;
     }
@@ -247,7 +247,7 @@ public final class StackFrame implements Serializable {
             return old;
         }
 
-        final var result = new int[size];
+        var result = new int[size];
         System.arraycopy(old, 0, result, 0, old.length);
         return result;
     }
@@ -258,7 +258,7 @@ public final class StackFrame implements Serializable {
             return old;
         }
 
-        final var result = new long[size];
+        var result = new long[size];
         System.arraycopy(old, 0, result, 0, old.length);
         return result;
     }
@@ -269,7 +269,7 @@ public final class StackFrame implements Serializable {
             return old;
         }
 
-        final var result = new float[size];
+        var result = new float[size];
         System.arraycopy(old, 0, result, 0, old.length);
         return result;
     }
@@ -280,7 +280,7 @@ public final class StackFrame implements Serializable {
             return old;
         }
 
-        final var result = new double[size];
+        var result = new double[size];
         System.arraycopy(old, 0, result, 0, old.length);
         return result;
     }
