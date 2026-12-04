@@ -1,7 +1,6 @@
 package org.serialthreads.performance;
 
 import org.junit.jupiter.api.Test;
-import org.serialthreads.context.IRunnable;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

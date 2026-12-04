@@ -99,7 +99,6 @@ tasks.withType<JavaCompile>().configureEach {
             "PrivateConstructorForUtilityClass",
             "RedundantNullCheck",
             "ReferenceEquality",
-            "RemoveUnusedImports",
             "StaticAssignmentInConstructor",
             "StringSplitter",
             "SuppressWarningsWithoutExplanation",
