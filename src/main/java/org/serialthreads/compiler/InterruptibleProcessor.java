@@ -44,7 +44,7 @@ public class InterruptibleProcessor extends AbstractProcessor {
             } catch (RuntimeException e) {
                 processingEnv.getMessager().printMessage(Kind.WARNING, e.getMessage());
             }
-            return super.visitExecutable(element, dummy);
+            return super.visitExecutable(element, null);
         }
     }
 
