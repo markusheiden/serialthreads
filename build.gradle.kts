@@ -86,7 +86,6 @@ tasks.withType<JavaCompile>().configureEach {
             "InterruptedExceptionSwallowed",
             "InvalidLink",
             "Java8ApiChecker",
-            "JdkObsolete",
             "MethodCanBeStatic",
             "MultipleTopLevelClasses",
             "MutablePublicArray",
