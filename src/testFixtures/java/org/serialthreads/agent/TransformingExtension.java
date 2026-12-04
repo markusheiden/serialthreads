@@ -99,6 +99,8 @@ public class TransformingExtension implements InvocationInterceptor {
      * For {@code @Nested} test classes the transformed instance of the class is returned, the method is invoked on:
      * The lifecycle methods of the enclosing classes are invoked on the enclosing instances.
      */
+    // Identity is intended.
+    @SuppressWarnings("ReferenceEquality")
     private Object getOrCreateInstance(
             ReflectiveInvocationContext<Method> invocationContext,
             ExtensionContext extensionContext) {

@@ -43,7 +43,7 @@ class DebugPrinter extends Textifier {
             var frameText = new ArrayList<String>();
             for (var i = 0; i < frame.getLocals(); i++) {
                 var local = frame.getLocal(i);
-                if (local != BasicValue.UNINITIALIZED_VALUE) {
+                if (!local.equals(BasicValue.UNINITIALIZED_VALUE)) {
                     var value = local.isReference() ? local.getType().getDescriptor() : local;
                     frameText.add(tab3 + "Local: " + i + ": " + value + "\n");
                 }
