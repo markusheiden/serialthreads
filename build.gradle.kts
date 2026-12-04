@@ -79,7 +79,6 @@ tasks.withType<JavaCompile>().configureEach {
             "CatchingUnchecked",
             "ChainingConstructorIgnoresParameter",
             "ConstantField",
-            "DefaultCharset",
             "EqualsMissingNullable",
             "IdentifierName",
             "ImmutableMemberCollection",

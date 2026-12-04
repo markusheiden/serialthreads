@@ -32,7 +32,7 @@ class InvokeDynamicTest {
 
     private static void printClass(Class<?> clazz) throws IOException {
         var r = new ClassReader(clazz.getResourceAsStream(clazz.getSimpleName() + ".class"));
-        r.accept(new TraceClassVisitor(new PrintWriter(System.out)), 0);
+        r.accept(new TraceClassVisitor(new PrintWriter(System.out, false, System.out.charset())), 0);
     }
 
     public void run() {
