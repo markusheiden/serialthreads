@@ -11,7 +11,8 @@ import org.serialthreads.context.IRunnable;
 public class TestTypeMerge implements IRunnable {
     public String value = "";
 
-    // Deliberately not final, so that the ternary operator does not get folded by javac.
+    // Not final to avoid inlining.
+    @SuppressWarnings("FieldCanBeFinal")
     private boolean flag = true;
 
     @Override

@@ -35,7 +35,7 @@ class ExtendedAnalyzerTest {
     /**
      * Analyzer instance for testing.
      */
-    private ExtendedAnalyzer analyzer = new ExtendedAnalyzer(verifier());
+    private final ExtendedAnalyzer analyzer = new ExtendedAnalyzer(verifier());
 
     /**
      * Test for {@link ExtendedAnalyzer#newFrame(int, int)}.

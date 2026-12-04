@@ -10,8 +10,8 @@ import org.serialthreads.context.IRunnable;
  * so they have to be captured from the stack when the called method interrupts.
  */
 public class TestStackLong implements IRunnable {
-    // Deliberately not final: a final field with a constant initializer is a constant variable,
-    // which javac inlines, so the value would not be captured from the operand stack.
+    // Not final to avoid inlining.
+    @SuppressWarnings("FieldCanBeFinal")
     private long base = 10;
     public long value = -1;
     public long valueDeep = -1;

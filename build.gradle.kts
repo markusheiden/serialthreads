@@ -81,7 +81,6 @@ tasks.withType<JavaCompile>().configureEach {
             "ConstantField",
             "DefaultCharset",
             "EqualsMissingNullable",
-            "FieldCanBeFinal",
             "IdentifierName",
             "ImmutableMemberCollection",
             "InconsistentOverloads",
