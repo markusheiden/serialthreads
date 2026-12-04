@@ -73,7 +73,6 @@ tasks.withType<JavaCompile>().configureEach {
         disable(
             "AddNullMarkedToClass",
             "AvoidObjectArrays",
-            "BanClassLoader",
             "BooleanParameter",
             "CatchAndPrintStackTrace",
             "CatchingUnchecked",

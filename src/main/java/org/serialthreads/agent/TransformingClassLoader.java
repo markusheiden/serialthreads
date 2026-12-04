@@ -62,6 +62,8 @@ public class TransformingClassLoader extends SecureClassLoader {
      * Tries to transform class first, if possible.
      */
     @Override
+    // Defines only transformed classes of the class path.
+    @SuppressWarnings("BanClassLoader")
     protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
         if (!shouldBeTransformed(name)) {
             // Use the default behaviour for all classes not directly marked as interruptible.
