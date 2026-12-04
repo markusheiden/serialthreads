@@ -77,7 +77,6 @@ tasks.withType<JavaCompile>().configureEach {
             "BooleanParameter",
             "CatchAndPrintStackTrace",
             "CatchingUnchecked",
-            "ChainingConstructorIgnoresParameter",
             "ConstantField",
             "EqualsMissingNullable",
             "IdentifierName",

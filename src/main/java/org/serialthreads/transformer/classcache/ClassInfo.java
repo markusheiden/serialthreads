@@ -61,14 +61,14 @@ public record ClassInfo(
      *         Internal name of this class.
      * @param superClassName
      *         Internal name of the direct super class.
-     * @param methods
+     * @param declaredMethods
      *         Methods directly defined in the class and their interruptible status.
      */
-    public ClassInfo(boolean isInterface, String className, @Nullable String superClassName, Map<String, MethodInfo> methods) {
+    public ClassInfo(boolean isInterface, String className, @Nullable String superClassName, Map<String, MethodInfo> declaredMethods) {
         var allClasses = new HashSet<String>();
         allClasses.add(className);
-        var allMethods = new HashMap<>(methods);
-        var anyMethodIsInterruptible = methods.values().stream()
+        var allMethods = new HashMap<>(declaredMethods);
+        var anyMethodIsInterruptible = declaredMethods.values().stream()
                 .anyMatch(method -> isInterruptible(method) || isInterrupt(method));
         this(
                 isInterface,
@@ -80,7 +80,7 @@ public record ClassInfo(
                 allMethods,
                 anyMethodIsInterruptible);
 
-        for (var method : methods.values()) {
+        for (var method : declaredMethods.values()) {
             if (isInterrupt(method) && !method.desc().equals("()V")) {
                 throw new NotTransformableException(
                         "Interrupt method " + method.id() + " in class " + className +
