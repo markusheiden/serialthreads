@@ -84,7 +84,7 @@ public abstract class TransformerIntegration_AbstractTest {
     }
 
     /**
-     * Test capture and restore of locals of type {@link int}.
+     * Test capture and restore of locals of type {@code int}.
      */
     @Test
     void testLocalStorage_int() throws Exception {
@@ -92,7 +92,7 @@ public abstract class TransformerIntegration_AbstractTest {
     }
 
     /**
-     * Test capture and restore of locals of type {@link long}.
+     * Test capture and restore of locals of type {@code long}.
      */
     @Test
     void testLocalStorage_long() throws Exception {
@@ -100,7 +100,7 @@ public abstract class TransformerIntegration_AbstractTest {
     }
 
     /**
-     * Test capture and restore of locals of type {@link float}.
+     * Test capture and restore of locals of type {@code float}.
      */
     @Test
     void testLocalStorage_float() throws Exception {
@@ -108,7 +108,7 @@ public abstract class TransformerIntegration_AbstractTest {
     }
 
     /**
-     * Test capture and restore of locals of type {@link double}.
+     * Test capture and restore of locals of type {@code double}.
      */
     @Test
     void testLocalStorage_double() throws Exception {
@@ -172,7 +172,7 @@ public abstract class TransformerIntegration_AbstractTest {
     }
 
     /**
-     * Test capture and restore of operand stack values of type {@link long}.
+     * Test capture and restore of operand stack values of type {@code long}.
      */
     @Test
     void testStackStorage_long() {
@@ -190,7 +190,7 @@ public abstract class TransformerIntegration_AbstractTest {
     }
 
     /**
-     * Test capture and restore of operand stack values of type {@link double}.
+     * Test capture and restore of operand stack values of type {@code double}.
      */
     @Test
     void testStackStorage_double() {

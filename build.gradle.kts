@@ -84,7 +84,6 @@ tasks.withType<JavaCompile>().configureEach {
             "ImmutableMemberCollection",
             "InconsistentOverloads",
             "InterruptedExceptionSwallowed",
-            "InvalidLink",
             "Java8ApiChecker",
             "MethodCanBeStatic",
             "MultipleTopLevelClasses",

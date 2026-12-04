@@ -5,7 +5,7 @@ import org.serialthreads.Interruptible;
 import org.serialthreads.context.IRunnable;
 
 /**
- * Test object for capture and restore of operand stack values of type {@link long}.
+ * Test object for capture and restore of operand stack values of type {@code long}.
  * The field reads put longs onto the operand stack which are neither constants nor mirrored in locals,
  * so they have to be captured from the stack when the called method interrupts.
  */

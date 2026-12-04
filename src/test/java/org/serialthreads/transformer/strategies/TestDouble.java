@@ -5,7 +5,7 @@ import org.serialthreads.Interruptible;
 import org.serialthreads.context.IRunnable;
 
 /**
- * Test object for capture and restore locals of type {@link double}.
+ * Test object for capture and restore locals of type {@code double}.
  */
 public class TestDouble implements IRunnable {
     private final double init;

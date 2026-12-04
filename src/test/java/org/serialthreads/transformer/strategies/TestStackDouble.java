@@ -5,7 +5,7 @@ import org.serialthreads.Interruptible;
 import org.serialthreads.context.IRunnable;
 
 /**
- * Test object for capture and restore of operand stack values of type {@link double}.
+ * Test object for capture and restore of operand stack values of type {@code double}.
  * The field reads put doubles onto the operand stack which are neither constants nor mirrored in locals,
  * so they have to be captured from the stack when the called method interrupts.
  */
