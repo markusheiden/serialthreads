@@ -88,7 +88,6 @@ tasks.withType<JavaCompile>().configureEach {
             "MethodCanBeStatic",
             "MultipleTopLevelClasses",
             "MutablePublicArray",
-            "NonApiType",
             "NonAtomicVolatileUpdate",
             "NonFinalStaticField",
             "NotJavadoc",
