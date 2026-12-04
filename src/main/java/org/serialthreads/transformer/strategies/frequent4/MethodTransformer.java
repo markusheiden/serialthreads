@@ -385,7 +385,7 @@ abstract class MethodTransformer extends AbstractMethodTransformer {
      *         Meta information about method call.
      */
     protected final boolean isTailCall(MetaInfo metaInfo) {
-        return metaInfo != null && metaInfo.tags.contains(TAG_TAIL_CALL) &&
+        return metaInfo.tags.contains(TAG_TAIL_CALL) &&
                !isRun(clazz, method, classInfoCache);
     }
 

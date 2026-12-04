@@ -24,7 +24,7 @@ public interface IValueCode {
      * @param type
      *         Type.
      */
-    boolean isResponsibleFor(Type type);
+    boolean isResponsibleFor(@Nullable Type type);
 
     //
     // Stack.

@@ -38,7 +38,7 @@ public class IntValueCode extends AbstractValueCode {
     }
 
     @Override
-    public boolean isResponsibleFor(Type type) {
+    public boolean isResponsibleFor(@Nullable Type type) {
         if (type == null) {
             return false;
         }

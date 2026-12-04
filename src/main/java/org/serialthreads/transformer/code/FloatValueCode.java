@@ -27,7 +27,7 @@ public class FloatValueCode extends AbstractValueCode {
     }
 
     @Override
-    public boolean isResponsibleFor(Type type) {
+    public boolean isResponsibleFor(@Nullable Type type) {
         return type != null && type.getSort() == FLOAT;
     }
 

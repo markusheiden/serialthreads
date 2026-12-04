@@ -131,11 +131,9 @@ public class ExtendedVerifier extends SimpleVerifier {
             if (isAssignableFrom(t, currentSuperClass)) {
                 return true;
             }
-            if (currentClassInterfaces != null) {
-                for (var v : currentClassInterfaces) {
-                    if (isAssignableFrom(t, v)) {
-                        return true;
-                    }
+            for (var v : currentClassInterfaces) {
+                if (isAssignableFrom(t, v)) {
+                    return true;
                 }
             }
             return false;

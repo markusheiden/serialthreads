@@ -26,7 +26,7 @@ public class DoubleValueCode extends AbstractValueCode {
     }
 
     @Override
-    public boolean isResponsibleFor(Type type) {
+    public boolean isResponsibleFor(@Nullable Type type) {
         return type != null && type.getSort() == DOUBLE;
     }
 
