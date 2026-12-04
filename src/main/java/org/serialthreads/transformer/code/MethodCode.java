@@ -267,7 +267,7 @@ public final class MethodCode {
         // Condition "l < frame.getLocals()" always holds, because each argument is stored in a local.
         for (int l = isNotStatic(method) ? 1 : 0, a = 0; a < arguments.length; a++) {
             var local = (BasicValue) frame.getLocal(l);
-            if (BasicValue.UNINITIALIZED_VALUE.equals(local)) {
+            if (local.equals(BasicValue.UNINITIALIZED_VALUE)) {
                 throw new IllegalArgumentException("Locals have to be initialized at least with arguments");
             }
 

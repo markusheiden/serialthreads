@@ -116,8 +116,7 @@ tasks.withType<JavaCompile>().configureEach {
             "VarWithPrimitive",
             "VoidMissingNullable",
             "VoidUsed",
-            "WaitNotInLoop",
-            "YodaCondition"
+            "WaitNotInLoop"
         )
         option("NullAway:AnnotatedPackages", "org.serialthreads")
         option("NullAway:JSpecifyMode", "true")
