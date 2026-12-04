@@ -31,7 +31,7 @@ class DebugPrinter extends Textifier {
 
         for (var i = lastSize; i < text.size(); i++) {
             var line = (String) text.get(i);
-            text.set(i, index.toUpperCase() + line);
+            text.set(i, index + line);
         }
 
         instruction++;

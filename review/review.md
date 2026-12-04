@@ -10,7 +10,7 @@ Findings fixed since the review (H1, H5, H7, M3, M6, M8, M11–M13, fixed 2026-0
 L11, fixed by "Fix concurrency"; H6, fixed by the per-class-loader class info caches;
 C5–C7, dead `Maxs`, `StackFrame` and `Stack` API deleted; C10, C11, H2, H3, H4, L7, L8, L13, M1, M2, M4, M5, M7, M9
 and M10, fixed 2026-11-22; C12, L1, L5 and L9, fixed 2026-11-23; L10, fixed by the
-diagnostic `requireNonNull` in `ClassInfo.methodInfo`) have been removed from this
+diagnostic `requireNonNull` in `ClassInfo.methodInfo`; C20, fixed 2026-11-29) have been removed from this
 document. C1 and C2 (duplication between the strategy packages) have been removed too:
 all transforming strategies are kept on purpose, even though they are duplicated or not
 used. The numbering of the remaining findings is unchanged, so it has gaps.
@@ -138,14 +138,6 @@ All medium severity findings have been fixed.
 - **C19 (low).** `MethodNodeCopier.copy` — double label indirection via `Label.info`;
   mapping `Label → LabelNode` directly is simpler (the override itself is necessary and
   correct).
-- **C20 (low).** Stale docs/typos worth a sweep: `changeCopyDesc(String desc)` ignores its
-  parameter in frequent3/4 and frequent4's javadoc still claims it inserts *thread and*
-  frame; `FrequentInterruptsTransformer2` class javadoc is self-contradictory;
-  `pushOwner` javadoc says "Restore owner."; "may not not implement"; TODOs from
-  2009/2010/2013 and answered questions (`MethodCode.java:308`) should be resolved or
-  deleted; `DebugPrinter`'s
-  `index.toUpperCase()` is a no-op on digits; `StackFrame.DEFAULT_FRAME_SIZE` is a
-  mutable `public static` non-final.
 - **C21 (low).** Analyzer micro-cleanups:
   `ExtendedAnalyzer` duplicates array-copy logic in `getFrames()`/`analyze()`;
   `ExtendedFrame.removeLocalFromStack` copies the whole frame though only the stack

@@ -103,7 +103,6 @@ tasks.withType<JavaCompile>().configureEach {
             "ReferenceEquality",
             "RemoveUnusedImports",
             "StaticAssignmentInConstructor",
-            "StringCaseLocaleUsage",
             "StringSplitter",
             "SuppressWarningsWithoutExplanation",
             "SystemOut",
