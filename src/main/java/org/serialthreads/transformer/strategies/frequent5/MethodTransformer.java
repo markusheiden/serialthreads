@@ -167,7 +167,7 @@ abstract class MethodTransformer extends AbstractMethodTransformer {
 
     /**
      * Replace returns with returns of the serializing flag.
-     * The return value will be captured in the thread.
+     * The return value will be captured in the previous frame.
      */
     protected void replaceReturns() {
         logger.debug("      Replacing returns");
@@ -175,14 +175,14 @@ abstract class MethodTransformer extends AbstractMethodTransformer {
         var returnType = Type.getReturnType(method.desc);
         for (var returnInstruction : returnInstructions(method)) {
             // A return after a tail call needs no special handling:
-            // The capture code of the tail call returns on its own, the return value has already been saved into the thread.
+            // The capture code of the tail call returns on its own, the return value has already been saved into the previous frame by the called method.
             // So this return will only be reached by other method calls or instructions, if at all.
             var replacement = new InsnList();
             if (returnType.getSort() != VOID) {
-                // Save return value into the thread.
-                // frame.stack.returnXXX = stack;
-                replacement.add(threadCode.pushThread(localFrame));
-                replacement.add(code(returnType).pushReturnValue());
+                // Save return value into the previous frame.
+                // previousFrame.returnXXX = stack;
+                replacement.add(pushPreviousFrame());
+                replacement.add(code(returnType).pushFrameReturnValue());
             }
             replacement.add(methodReturn(false));
 
@@ -312,9 +312,8 @@ abstract class MethodTransformer extends AbstractMethodTransformer {
         instructions.add(normal);
         // Restore return value of call, if any.
         if (isNotVoid(methodCall)) {
-            // stack = frame.stack.returnXXX;
-            instructions.add(threadCode.pushThread(localFrame));
-            instructions.add(code(Type.getReturnType(methodCall.desc)).popReturnValue());
+            // stack = frame.returnXXX;
+            instructions.add(code(Type.getReturnType(methodCall.desc)).popFrameReturnValue(localFrame));
         }
 
         // Insert capture code.
@@ -328,7 +327,7 @@ abstract class MethodTransformer extends AbstractMethodTransformer {
      * <p>
      * Nothing has to be captured nor restored:
      * The called method reuses the frame of this method, so this method is skipped when resuming.
-     * The return value has already been stored into the thread by the called method.
+     * The return value has already been stored into the previous frame by the called method.
      *
      * @param methodCall
      *         Method call to generate capturing code for.

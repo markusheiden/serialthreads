@@ -114,6 +114,21 @@ public interface IValueCode {
      */
     InsnList popReturnValue();
 
+    /**
+     * Generate code to capture the current stack as a return value into a frame. Expects the frame on the stack.
+     * For strategies which pass return values via the frame of the caller instead of the thread.
+     */
+    InsnList pushFrameReturnValue();
+
+    /**
+     * Generate code to restore the return value from a frame.
+     * For strategies which pass return values via the frame of the caller instead of the thread.
+     *
+     * @param localFrame
+     *         Local with the frame of the caller.
+     */
+    InsnList popFrameReturnValue(int localFrame);
+
     //
     // Instructions.
     //

@@ -17,11 +17,24 @@ public class TestDeepStack extends TestDeepStackBase implements IRunnable {
     public int valueLevels = -1;
     public int valueSuper = -1;
     public int valueTail = -1;
+
+    /**
+     * Result of the uninterrupted tail calls returning a long.
+     */
+    public long valuePassedOnLong = -1;
+
+    /**
+     * Result of the uninterrupted tail calls returning an object.
+     */
+    public String valuePassedOnObject = "";
+
     public boolean finished;
 
     @Override
     @Interruptible
     public void run() {
+        valuePassedOnLong = passOnLong(1);
+        valuePassedOnObject = passOnObject("a");
         valueLevels = level1(10);
         valueSuper = base(1);
         valueTail = tail(7);
@@ -82,5 +95,45 @@ public class TestDeepStack extends TestDeepStackBase implements IRunnable {
     private int leaf(int value) {
         interrupt();
         return value + 1;
+    }
+
+    /**
+     * Tail call in a method with a frame of its own: The long return value has to be passed on to the caller.
+     */
+    @Interruptible
+    private long passOnLong(int value) {
+        var result = triple(value);
+        return triple(result + 1);
+    }
+
+    /**
+     * Interruptible method which is never interrupted.
+     */
+    @Interruptible
+    private long triple(long value) {
+        if (value < 0) {
+            interrupt();
+        }
+        return value * 3;
+    }
+
+    /**
+     * Tail call in a method with a frame of its own: The object return value has to be passed on to the caller.
+     */
+    @Interruptible
+    private String passOnObject(String value) {
+        var result = mark(value);
+        return mark(result);
+    }
+
+    /**
+     * Interruptible method which is never interrupted.
+     */
+    @Interruptible
+    private String mark(String value) {
+        if (value.isEmpty()) {
+            interrupt();
+        }
+        return value + "!";
     }
 }

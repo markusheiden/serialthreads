@@ -280,6 +280,8 @@ public abstract class TransformerIntegration_AbstractTest {
             manager.execute(1);
             assertThat(test.finished).as("finished after %d interrupts", i + 1).isFalse();
         }
+        assertThat(test.valuePassedOnLong).isEqualTo(12);
+        assertThat(test.valuePassedOnObject).isEqualTo("a!!");
         assertThat(test.valueLevels).isEqualTo(281);
         assertThat(test.valueSuper).isEqualTo(1101);
         assertThat(test.valueTail).isEqualTo(-1);

@@ -24,7 +24,7 @@ import static org.serialthreads.transformer.code.MethodCode.isRun;
  * Strategy {@value #STRATEGY}:
  * Passes the frame as additional parameter to the interruptible methods,
  * the thread is fetched from the frame when needed.
- * The methods return, whether they have been interrupted, their return values are passed via the thread.
+ * The methods return, whether they have been interrupted, their return values are passed via the frame of the caller.
  * The call stack is restored lazily:
  * Each captured frame holds a handle of a static copy of its method, which gets the frame as its only parameter.
  * To resume a thread just the method of the innermost captured frame is continued, see {@link Stack#resume()}.

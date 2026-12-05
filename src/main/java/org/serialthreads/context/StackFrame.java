@@ -28,7 +28,7 @@ public final class StackFrame implements Serializable {
      * Not serializable, so a deserialized thread cannot be resumed by these transformers.
      */
     @SuppressWarnings("NullAway.Init")
-    public transient MethodHandle handle;
+    public MethodHandle handle;
 
     // Size of frame.
     private int size;
@@ -132,6 +132,32 @@ public final class StackFrame implements Serializable {
     public double localDouble7;
 
     /**
+     * Return value of the last method called with this frame as its previous frame: Object.
+     * Just used by transformers which pass return values via the frame of the caller instead of the thread.
+     */
+    public @Nullable Object returnObject;
+
+    /**
+     * Return value of the last method called with this frame as its previous frame: int.
+     */
+    public int returnInt;
+
+    /**
+     * Return value of the last method called with this frame as its previous frame: long.
+     */
+    public long returnLong;
+
+    /**
+     * Return value of the last method called with this frame as its previous frame: float.
+     */
+    public float returnFloat;
+
+    /**
+     * Return value of the last method called with this frame as its previous frame: double.
+     */
+    public double returnDouble;
+
+    /**
      * Constructor.
      *
      * @param previous
@@ -179,13 +205,15 @@ public final class StackFrame implements Serializable {
 
     /**
      * Reset frame to empty state.
+     * <p>
+     * Just the object slots need to be cleared to avoid memory leaks.
+     * Stale primitive values are always written before being read again.
      */
     public void reset() {
         owner = null;
         method = -1;
+        // handle = null;
 
-        // Just the object slots need to be cleared to avoid memory leaks.
-        // Stale primitive values are always written before being read again.
         stackObject0 = null;
         stackObject1 = null;
         stackObject2 = null;
@@ -205,6 +233,8 @@ public final class StackFrame implements Serializable {
         localObject6 = null;
         localObject7 = null;
         Arrays.fill(localObjects, null);
+
+        returnObject = null;
     }
 
     //

@@ -407,6 +407,43 @@ public abstract class AbstractValueCode implements IValueCode {
         return instructions;
     }
 
+    @Override
+    public InsnList pushFrameReturnValue() {
+        var instructions = new InsnList();
+        // frame.returnXXX = stack;
+        if (size == 1) {
+            // Put frame before return value onto stack.
+            instructions.add(new InsnNode(SWAP));
+        } else {
+            // Put frame before return value (2 words) onto stack.
+            instructions.add(new InsnNode(DUP_X2));
+            // Remove duplicated frame from top of stack.
+            instructions.add(new InsnNode(POP));
+        }
+        instructions.add(new FieldInsnNode(PUTFIELD, FRAME_IMPL_NAME, "return" + methodName, baseType.getDescriptor()));
+        return instructions;
+    }
+
+    @Override
+    public InsnList popFrameReturnValue(int localFrame) {
+        var instructions = new InsnList();
+        instructions.add(new VarInsnNode(ALOAD, localFrame));
+        if (clear) {
+            instructions.add(new InsnNode(DUP));
+        }
+        // stack = frame.returnXXX;
+        instructions.add(new FieldInsnNode(GETFIELD, FRAME_IMPL_NAME, "return" + methodName, baseType.getDescriptor()));
+        instructions.add(cast());
+        if (clear) {
+            // frame.returnXXX = null;
+            // Put frame before return value onto stack. Just references (1 word) are cleared.
+            instructions.add(new InsnNode(SWAP));
+            instructions.add(pushNull());
+            instructions.add(new FieldInsnNode(PUTFIELD, FRAME_IMPL_NAME, "return" + methodName, type.getDescriptor()));
+        }
+        return instructions;
+    }
+
     //
     // Restore support.
     //
