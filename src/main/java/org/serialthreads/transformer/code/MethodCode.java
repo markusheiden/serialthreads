@@ -35,6 +35,8 @@ import static org.objectweb.asm.Type.VOID_TYPE;
 /**
  * Method related code.
  */
+// The methods are grouped by their subject.
+@SuppressWarnings("UngroupedOverloads")
 public final class MethodCode {
     private static final String IRUNNABLE_NAME = Type.getType(IRunnable.class).getInternalName();
 
