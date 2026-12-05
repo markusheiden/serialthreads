@@ -50,7 +50,41 @@ The transformation makes code unreachable (the code following an interrupt in an
 
 `FREQUENT` to `FREQUENT4` restore the whole call stack on resume: each method calls the copy of the method it has been interrupted in. `FREQUENT3` and `FREQUENT4` pass return values via the thread (`Stack.returnXXX`), because their methods return, whether they have been interrupted.
 
-`FREQUENT5` restores the call stack lazily: each captured frame holds a continuation (`StackFrame.continuation`, an `IContinuation`), which calls the static copy of its method. The capture code creates it as a lambda via `invokedynamic` (`LambdaMetafactory`), so the JDK generates one small hidden class per capture site which is actually reached. `run()` calls `Stack.resume()`, which continues just the innermost captured frame (`Stack.frame`) and continues the frame of the caller not until the callee exits. Copies are private static methods `boolean (StackFrame)`, which restore `this` from `StackFrame.owner`. Tail calls pass the previous frame, so the callee reuses the frame of its caller and the caller is skipped on resume. Trailing interrupts (an interrupt directly followed by the return of a local, a constant or nothing) store the return value right away and make the previous frame the frame to resume at, so the method is not continued just to return. Return values are passed via the frame of the caller (`StackFrame.returnXXX`) instead of the thread: the callee stores its return value into the frame it has been called with. The call of a continuation is an interface call, which the JIT compiler just inlines, if it sees at most two different continuations at its call site in `Stack.resume()`; with jem it sees more than 100. So the lazy restore can only pay off for deep call stacks whose outer frames stay captured over many interrupts. Measured with jem (`./gradlew c64Benchmark`, C64 at the BASIC prompt) it is about 7% slower than `FREQUENT3` and `FREQUENT4` (156 vs. 146 ns/tick, mean of 8 runs each): on average just 0.66 frames are captured below `run()`.
+`FREQUENT5` restores the call stack lazily: each captured frame holds a continuation (`StackFrame.continuation`, an `IContinuation`), which calls the static copy of its method. The capture code creates it as a lambda via `invokedynamic` (`LambdaMetafactory`), so the JDK generates one small hidden class per capture site which is actually reached. `run()` calls `Stack.resume()`, which continues just the innermost captured frame (`Stack.frame`) and continues the frame of the caller not until the callee exits. Copies are private static methods `boolean (StackFrame)`, which restore `this` from `StackFrame.owner`. The owner is just captured and restored at restore points after which `this` is still used. Tail calls pass the previous frame, so the callee reuses the frame of its caller and the caller is skipped on resume. Trailing interrupts (an interrupt directly followed by the return of a local, a constant or nothing) store the return value right away and make the previous frame the frame to resume at, so the method is not continued just to return. Return values are passed via the frame of the caller (`StackFrame.returnXXX`) instead of the thread: the callee stores its return value into the frame it has been called with.
+
+### Performance of the strategies
+
+All numbers are measured with jem (`./gradlew c64Benchmark`: C64 idling at the BASIC prompt, ns per clock tick, lower is better). Single runs of the same code differ by up to 6 ns/tick and the first run of a series tends to be faster, so compare variants only by several alternating rounds (jars of both variants, order swapped each round) and judge by the mean difference and its standard error.
+
+| Strategy | ns/tick (mean of 7 alternating rounds) |
+|---|---|
+| `FREQUENT3` | 144.8 |
+| `FREQUENT4` | 146.7 |
+| `FREQUENT5` | 150.2 |
+
+`FREQUENT5` is about 3% slower than `FREQUENT3` and `FREQUENT4` for jem, though it generates the least code (about 12% fewer instructions than `FREQUENT4`). Its lazy restore can only pay off for deep call stacks whose outer frames stay captured over many interrupts. jem has none of them: just the CPU has frames below `run()` at all, and on average 0.25 continuations are called per resume. The call of a continuation is an interface call, which the JIT compiler just inlines, if its call site in `Stack.resume()` sees at most two receivers or one receiver with at least 90% of the calls; with jem it sees more than 100 (one per opcode class).
+
+Optimizations and their measured effect:
+
+| Optimization | Strategies | Effect for jem |
+|---|---|---|
+| Dead code elimination | all | about 20% fewer instructions, speed not measurably changed |
+| Removing the load of the owner of an interrupt instead of popping it | all | a few instructions per interrupt |
+| `var r = f(); return r;` as tail call | all | one hot call site, speed not measurably changed |
+| Return values via the frame of the caller | `FREQUENT5` | not measurably changed (0.0 ± 0.7 ns/tick) |
+| Lambda continuation instead of a method handle | `FREQUENT5` | not measurably changed (-0.4 ± 0.4 ns/tick); about 150 KB more class metadata (one hidden class per reached capture site) |
+| Trailing interrupts | `FREQUENT5` | about 2% faster (-3.6 ± 1.4 ns/tick), continuation calls per resume reduced from 0.62 to 0.25 |
+| Storing owner and continuation just if changed | `FREQUENT5` | not measurably changed (-0.5 ± 1.0 ns/tick) |
+| Capturing and restoring the owner just if `this` is still used | `FREQUENT5` | not measurably changed, though `this` is unused after 66% of the capture sites |
+
+Rejected optimizations, do not retry them without new evidence:
+
+- Return values via the frame of the caller for `FREQUENT3` and `FREQUENT4`: These strategies do not reuse the frame of the caller for tail calls in general, so each tail call returning a value has to copy the value one frame up. No gain for `FREQUENT3` (the thread is a local there), at most 1% for `FREQUENT4`. Implemented and reverted.
+- Trailing interrupts for `FREQUENT` to `FREQUENT4`: They restore eagerly, each caller calls its callee again unconditionally. Skipping a callee which has nothing left to do needs a runtime flag and a second restore point per call site, to save a direct call which the JIT compiler inlines anyway.
+- Storing the owner at capture instead of at method entry for `FREQUENT3` and `FREQUENT4`: Just saves the store for calls which are not interrupted. With jem nearly every interruptible call is interrupted.
+- A dispatcher per class and a trampoline per `run()` method for `FREQUENT5` (to let the JIT compiler inline the continuations): With jem the innermost captured frame mostly belongs to one of 48 classes, the most frequent one has 75% of the calls. So no call site gets inlinable. Just worthwhile for programs whose innermost captured frames belong to one or two classes.
+- Fewer lambda classes for `FREQUENT5` (one per method instead of one per capture site, or an own bootstrap method): Saves less than 40 KB of metadata with jem and needs an additional generated method per continued method. The `invokedynamic` itself costs nothing after linking, the cost is the megamorphic call of the continuation.
+- Moving `Stack.resume()` into the generated `run()` methods: It is small enough to be inlined by the JIT compiler anyway (not measured).
 
 ### Runtime (`org.serialthreads.context`)
 

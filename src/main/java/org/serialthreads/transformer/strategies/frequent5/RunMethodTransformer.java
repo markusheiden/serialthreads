@@ -9,6 +9,7 @@ import org.objectweb.asm.tree.MethodNode;
 import org.objectweb.asm.tree.analysis.AnalyzerException;
 import org.serialthreads.context.Stack;
 import org.serialthreads.transformer.classcache.IClassInfoCache;
+import org.serialthreads.transformer.strategies.MetaInfo;
 
 import java.util.List;
 
@@ -63,7 +64,7 @@ class RunMethodTransformer extends MethodTransformer {
     }
 
     @Override
-    protected InsnList captureContinuation() {
+    protected InsnList captureContinuation(MetaInfo metaInfo) {
         // The run method is not continued via its frame, it continues itself.
         return new InsnList();
     }

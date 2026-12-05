@@ -49,6 +49,7 @@ import static org.serialthreads.transformer.code.MethodCode.load;
 import static org.serialthreads.transformer.code.MethodCode.methodName;
 import static org.serialthreads.transformer.code.MethodCode.nextInstruction;
 import static org.serialthreads.transformer.code.MethodCode.returnInstructions;
+import static org.serialthreads.transformer.code.MethodCode.store;
 import static org.serialthreads.transformer.code.ValueCodeFactory.code;
 import static org.serialthreads.transformer.strategies.MetaInfo.TAG_INTERRUPT;
 import static org.serialthreads.transformer.strategies.MetaInfo.TAG_TAIL_CALL;
@@ -87,6 +88,11 @@ abstract class MethodTransformer extends AbstractMethodTransformer {
      * Number of restore points of the method.
      */
     private int restorePoints;
+
+    /**
+     * Is "this" assigned by the method? Never the case for compiled Java code.
+     */
+    private boolean thisIsAssigned;
 
     /**
      * Trailing interrupts with the instruction pushing the return value. No instruction for void methods.
@@ -130,6 +136,14 @@ abstract class MethodTransformer extends AbstractMethodTransformer {
     @Override
     protected void analyze() throws AnalyzerException {
         super.analyze();
+
+        thisIsAssigned = false;
+        for (var instruction : method.instructions) {
+            var store = store(instruction);
+            if (store != null && store.var == 0) {
+                thisIsAssigned = true;
+            }
+        }
 
         restorePoints = 0;
         trailingInterrupts.clear();
@@ -342,7 +356,8 @@ abstract class MethodTransformer extends AbstractMethodTransformer {
         if (restore) {
             instructions.add(restoreLabel);
 
-            // Restore frame.
+            // Restore owner and frame.
+            instructions.add(restoreOwner(metaInfo));
             instructions.add(threadCode.restoreFrame(method, methodCall, metaInfo, localFrame));
             // Continue.
         }
@@ -424,7 +439,8 @@ abstract class MethodTransformer extends AbstractMethodTransformer {
             instructions.add(restoreLabel);
 
             // The called method has not to be called again, because it has already been continued and exited normally.
-            // Restore stack "under" the returned value, if any.
+            // Restore owner and stack "under" the returned value, if any.
+            instructions.add(restoreOwner(metaInfo));
             instructions.add(threadCode.restoreFrame(method, methodCall, metaInfo, localFrame));
             // Continue.
         }
@@ -479,7 +495,7 @@ abstract class MethodTransformer extends AbstractMethodTransformer {
             // frame.method = position;
             instructions.add(threadCode.setMethod(localFrame, position));
         }
-        instructions.add(captureContinuation());
+        instructions.add(captureContinuation(metaInfo));
 
         return instructions;
     }
@@ -487,10 +503,15 @@ abstract class MethodTransformer extends AbstractMethodTransformer {
     /**
      * Capture the owner and the continuation, which calls the copied method, into the frame.
      * These are needed by {@link Stack#resume()} to continue the method.
+     * <p>
+     * The owner is just captured, if it is needed after the restore point, see {@link #needsOwner(MetaInfo)}.
+     *
+     * @param metaInfo
+     *         Meta information about the method call of the restore point.
      */
-    protected InsnList captureContinuation() {
+    protected InsnList captureContinuation(MetaInfo metaInfo) {
         var instructions = new InsnList();
-        if (requiresOwner()) {
+        if (needsOwner(metaInfo)) {
             // TODO markus 2026-12-05: Does the "unchanged" optimization has any positive effect at all?
             // Frames are reused, so they often still contain the owner:
             // Avoid the store of the reference and its GC barrier.
@@ -506,6 +527,39 @@ abstract class MethodTransformer extends AbstractMethodTransformer {
         var handle = new Handle(H_INVOKESTATIC, clazz.name, copyName, COPY_DESC, isInterface(clazz));
         instructions.add(threadCode.setContinuation(localFrame, handle));
         return instructions;
+    }
+
+    /**
+     * Is the owner ("this") of the method needed after a restore point?
+     * If the method does not use "this" after the restore point anymore,
+     * the owner needs neither to be captured nor to be restored.
+     * <p>
+     * If "this" is not needed after a restore point, it is not needed after any later restore point too.
+     * So a copied method may rely on the owner having been captured by the original method,
+     * whenever it needs the owner.
+     *
+     * @param metaInfo
+     *         Meta information about the method call of the restore point.
+     */
+    protected final boolean needsOwner(MetaInfo metaInfo) {
+        if (!requiresOwner()) {
+            return false;
+        }
+
+        var frameAfter = metaInfo.frameAfter;
+        return frameAfter == null || thisIsAssigned || frameAfter.neededLocals.contains(0);
+    }
+
+    /**
+     * Restore the owner ("this") of the method at a restore point.
+     * Just needed for copied methods, because all other methods are called with their owner.
+     *
+     * @param metaInfo
+     *         Meta information about the method call of the restore point.
+     * @return Generated restore code.
+     */
+    protected InsnList restoreOwner(MetaInfo metaInfo) {
+        return new InsnList();
     }
 
     /**

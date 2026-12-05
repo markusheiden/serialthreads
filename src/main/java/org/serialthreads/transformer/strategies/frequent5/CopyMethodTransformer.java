@@ -3,6 +3,7 @@ package org.serialthreads.transformer.strategies.frequent5;
 import org.jspecify.annotations.Nullable;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.InsnList;
+import org.objectweb.asm.tree.InsnNode;
 import org.objectweb.asm.tree.LabelNode;
 import org.objectweb.asm.tree.MethodNode;
 import org.objectweb.asm.tree.TypeInsnNode;
@@ -12,6 +13,7 @@ import org.serialthreads.context.IContinuation;
 import org.serialthreads.context.Stack;
 import org.serialthreads.transformer.classcache.IClassInfoCache;
 import org.serialthreads.transformer.code.MethodNodeCopier;
+import org.serialthreads.transformer.strategies.MetaInfo;
 
 import java.util.List;
 
@@ -23,10 +25,10 @@ import static org.objectweb.asm.Opcodes.ACC_PUBLIC;
 import static org.objectweb.asm.Opcodes.ACC_STATIC;
 import static org.objectweb.asm.Opcodes.ACC_SYNTHETIC;
 import static org.objectweb.asm.Opcodes.ACC_VARARGS;
+import static org.objectweb.asm.Opcodes.ACONST_NULL;
 import static org.objectweb.asm.Opcodes.ALOAD;
 import static org.objectweb.asm.Opcodes.ASTORE;
 import static org.objectweb.asm.Opcodes.CHECKCAST;
-import static org.serialthreads.transformer.code.MethodCode.isNotStatic;
 import static org.serialthreads.transformer.code.MethodCode.methodName;
 
 /**
@@ -102,9 +104,27 @@ class CopyMethodTransformer extends MethodTransformer {
     }
 
     @Override
-    protected InsnList captureContinuation() {
+    protected InsnList captureContinuation(MetaInfo metaInfo) {
         // The frame still contains the owner and the continuation from the capture by the original method.
         return new InsnList();
+    }
+
+    @Override
+    protected InsnList restoreOwner(MetaInfo metaInfo) {
+        var instructions = new InsnList();
+        if (needsOwner(metaInfo)) {
+            // this = (Owner) frame.owner;
+            instructions.add(threadCode.pushOwner(localFrame));
+            instructions.add(new TypeInsnNode(CHECKCAST, clazz.name));
+            instructions.add(new VarInsnNode(ASTORE, 0));
+        } else if (requiresOwner()) {
+            // The owner has not been captured, because it is not used anymore.
+            // Local 0 still contains the frame, so clear it to keep its type consistent.
+            // this = null;
+            instructions.add(new InsnNode(ACONST_NULL));
+            instructions.add(new VarInsnNode(ASTORE, 0));
+        }
+        return instructions;
     }
 
     /**
@@ -123,12 +143,7 @@ class CopyMethodTransformer extends MethodTransformer {
         instructions.add(new VarInsnNode(ALOAD, PARAM_FRAME));
         instructions.add(new VarInsnNode(ASTORE, localFrame));
 
-        if (isNotStatic(method)) {
-            // this = (Owner) frame.owner;
-            instructions.add(threadCode.pushOwner(localFrame));
-            instructions.add(new TypeInsnNode(CHECKCAST, clazz.name));
-            instructions.add(new VarInsnNode(ASTORE, 0));
-        }
+        // The owner is restored at the restore points, if needed.
 
         // Restore code dispatcher.
         instructions.add(restoreCodeDispatcher(localFrame, restores, 0));
