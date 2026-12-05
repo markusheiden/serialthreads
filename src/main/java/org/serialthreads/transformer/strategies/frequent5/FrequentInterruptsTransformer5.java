@@ -21,14 +21,16 @@ import static org.serialthreads.transformer.code.MethodCode.isInterface;
 import static org.serialthreads.transformer.code.MethodCode.isRun;
 
 /**
- * Class adapter executing byte code enhancement of all methods.
- * The frame will be added to the signature of all interruptible methods.
- * This transformation needs no static thread holder, {@link SerialThreadExecutor} can be used.
- * <p>
+ * Strategy {@value #STRATEGY}:
+ * Passes the frame as additional parameter to the interruptible methods,
+ * the thread is fetched from the frame when needed.
+ * The methods return, whether they have been interrupted, their return values are passed via the thread.
  * The call stack is restored lazily:
- * Each captured frame holds a handle of a static copy of its method, which continues the method.
+ * Each captured frame holds a handle of a static copy of its method, which gets the frame as its only parameter.
  * To resume a thread just the method of the innermost captured frame is continued, see {@link Stack#resume()}.
  * Its callers stay captured, each of them is continued not until its callee exits.
+ * <p>
+ * This transformation needs no static thread holder, {@link SerialThreadExecutor} can be used.
  */
 public class FrequentInterruptsTransformer5 extends AbstractTransformer {
     /**

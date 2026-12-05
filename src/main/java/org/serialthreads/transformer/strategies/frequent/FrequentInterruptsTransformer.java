@@ -17,8 +17,13 @@ import static org.serialthreads.transformer.code.MethodCode.isInterface;
 import static org.serialthreads.transformer.code.MethodCode.isRun;
 
 /**
- * Class adapter executing byte code enhancement of all methods.
- * The signature of all interruptible methods will not be changed.
+ * Strategy {@value #STRATEGY}:
+ * Keeps the signatures of the interruptible methods and generates no copies of them.
+ * Each method fetches the thread from a static thread holder and checks at its start,
+ * whether it has to restore its frame.
+ * To resume a thread the whole call stack is restored by calling the interrupted methods again.
+ * Smallest code, but slowest.
+ * <p>
  * This transformation needs a static thread holder, {@link SimpleSerialThreadManager} needs to be used.
  */
 public class FrequentInterruptsTransformer extends AbstractTransformer {

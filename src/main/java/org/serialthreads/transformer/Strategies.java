@@ -11,33 +11,32 @@ import org.serialthreads.transformer.strategies.frequent5.FrequentInterruptsTran
  */
 public class Strategies {
     /**
-     * Strategy for frequent interrupts.
+     * Strategy of {@link FrequentInterruptsTransformer}.
      */
     public static final IStrategy FREQUENT = FrequentInterruptsTransformer::new;
 
     /**
-     * Strategy for frequent interrupts which bloats the code more than FREQUENT but is slightly faster.
+     * Strategy of {@link FrequentInterruptsTransformer2}.
      */
     public static final IStrategy FREQUENT2 = FrequentInterruptsTransformer2::new;
 
     /**
-     * Strategy for frequent interrupts which bloats the code more than FREQUENT2 but is faster.
+     * Strategy of {@link FrequentInterruptsTransformer3}.
      */
     public static final IStrategy FREQUENT3 = FrequentInterruptsTransformer3::new;
 
     /**
-     * Strategy for frequent interrupts which bloats the code less than FREQUENT3.
+     * Strategy of {@link FrequentInterruptsTransformer4}.
      */
     public static final IStrategy FREQUENT4 = FrequentInterruptsTransformer4::new;
 
     /**
-     * Strategy for frequent interrupts which restores the call stack lazily:
-     * Just the interrupted method is continued, its callers are restored not until it exits.
+     * Strategy of {@link FrequentInterruptsTransformer5}.
      */
     public static final IStrategy FREQUENT5 = FrequentInterruptsTransformer5::new;
 
     /**
-     * System property to select the default strategy by its name, e.g. "FREQUENT5".
+     * System property to select the default strategy by its name, e.g. {@value FrequentInterruptsTransformer5#STRATEGY}.
      */
     public static final String DEFAULT_PROPERTY = "serialthreads.strategy";
 
