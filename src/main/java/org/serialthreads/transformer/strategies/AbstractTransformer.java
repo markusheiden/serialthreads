@@ -37,6 +37,7 @@ import static org.objectweb.asm.Opcodes.ALOAD;
 import static org.objectweb.asm.Opcodes.ARETURN;
 import static org.objectweb.asm.Opcodes.RETURN;
 import static org.objectweb.asm.tree.AbstractInsnNode.METHOD_INSN;
+import static org.serialthreads.transformer.code.DeadCodeEliminator.eliminateDeadCode;
 import static org.serialthreads.transformer.code.MethodCode.isRun;
 import static org.serialthreads.transformer.code.MethodCode.methodName;
 import static org.serialthreads.transformer.code.MethodCode.returnInstructions;
@@ -248,7 +249,19 @@ public abstract class AbstractTransformer implements ITransformer {
                 logDebug(method);
             }
 
-            return doTransformMethod(clazz, method);
+            var transformedMethods = doTransformMethod(clazz, method);
+            if (transformedMethods == null) {
+                return null;
+            }
+
+            // The transformation makes code unreachable, which would still count for the size of the methods.
+            for (var transformedMethod : transformedMethods) {
+                var removed = eliminateDeadCode(clazz.name, transformedMethod);
+                if (removed > 0) {
+                    logger.debug("    Removed {} unreachable instructions from {}", removed, methodName(clazz, transformedMethod));
+                }
+            }
+            return transformedMethods;
         } catch (AnalyzerException e) {
             // Abort in case of analyzer errors.
             throw new NotTransformableException("Unable to analyze transformed method " + methodName(clazz, method) + ": " + e.getMessage(), e);
