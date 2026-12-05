@@ -272,6 +272,14 @@ public interface ThreadCode {
     InsnList setInnermostFrame(int localFrame);
 
     /**
+     * Set frame as the innermost captured frame: "frame.stack.frame = frame".
+     * Expects the frame on the stack.
+     *
+     * @return Generated capture code.
+     */
+    InsnList setInnermostFrame();
+
+    /**
      * Push {@link StackFrame#previous} onto stack.
      *
      * @param localFrame

@@ -30,6 +30,8 @@ import static org.serialthreads.transformer.code.MethodCode.isRun;
  * which gets the frame as its only parameter.
  * To resume a thread just the method of the innermost captured frame is continued, see {@link Stack#resume()}.
  * Its callers stay captured, each of them is continued not until its callee exits.
+ * A method interrupted directly before returning a local, a constant or nothing is not continued at all,
+ * it returns its value already when interrupting.
  * <p>
  * This transformation needs no static thread holder, {@link SerialThreadExecutor} can be used.
  */

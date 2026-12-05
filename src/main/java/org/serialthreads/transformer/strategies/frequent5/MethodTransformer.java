@@ -3,11 +3,13 @@ package org.serialthreads.transformer.strategies.frequent5;
 import org.jspecify.annotations.Nullable;
 import org.objectweb.asm.Handle;
 import org.objectweb.asm.Type;
+import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.InsnList;
 import org.objectweb.asm.tree.InsnNode;
 import org.objectweb.asm.tree.JumpInsnNode;
 import org.objectweb.asm.tree.LabelNode;
+import org.objectweb.asm.tree.LdcInsnNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
 import org.objectweb.asm.tree.VarInsnNode;
@@ -19,8 +21,12 @@ import org.serialthreads.transformer.strategies.AbstractMethodTransformer;
 import org.serialthreads.transformer.strategies.MetaInfo;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
+import static java.util.Objects.requireNonNull;
+import static org.objectweb.asm.Opcodes.ACONST_NULL;
 import static org.objectweb.asm.Opcodes.ALOAD;
 import static org.objectweb.asm.Opcodes.H_INVOKESTATIC;
 import static org.objectweb.asm.Opcodes.ICONST_0;
@@ -28,14 +34,19 @@ import static org.objectweb.asm.Opcodes.ICONST_1;
 import static org.objectweb.asm.Opcodes.IFEQ;
 import static org.objectweb.asm.Opcodes.IRETURN;
 import static org.objectweb.asm.Opcodes.RETURN;
+import static org.objectweb.asm.Opcodes.SIPUSH;
 import static org.objectweb.asm.Type.BOOLEAN_TYPE;
 import static org.objectweb.asm.Type.VOID;
 import static org.serialthreads.transformer.code.MethodCode.escapeForMethodName;
 import static org.serialthreads.transformer.code.MethodCode.firstLocal;
 import static org.serialthreads.transformer.code.MethodCode.isInterface;
 import static org.serialthreads.transformer.code.MethodCode.isNotVoid;
+import static org.serialthreads.transformer.code.MethodCode.isReturn;
 import static org.serialthreads.transformer.code.MethodCode.isRun;
+import static org.serialthreads.transformer.code.MethodCode.isStatic;
+import static org.serialthreads.transformer.code.MethodCode.load;
 import static org.serialthreads.transformer.code.MethodCode.methodName;
+import static org.serialthreads.transformer.code.MethodCode.nextInstruction;
 import static org.serialthreads.transformer.code.MethodCode.returnInstructions;
 import static org.serialthreads.transformer.code.ValueCodeFactory.code;
 import static org.serialthreads.transformer.strategies.MetaInfo.TAG_INTERRUPT;
@@ -44,9 +55,11 @@ import static org.serialthreads.transformer.strategies.MetaInfo.TAG_TAIL_CALL;
 /**
  * Base class for method transformers of {@link FrequentInterruptsTransformer5}.
  * <p>
- * Each interruptible method call except tail calls is a restore point of its method.
+ * Each interruptible method call except tail calls and trailing interrupts is a restore point of its method.
  * Tail calls are no restore points:
  * The called method reuses the frame of the calling method, so the calling method is skipped when resuming.
+ * Trailing interrupts (interrupts directly followed by the return of a local, a constant or nothing) are no restore points:
+ * The method returns its value already when interrupting, so the thread is resumed at the calling method.
  */
 abstract class MethodTransformer extends AbstractMethodTransformer {
     /**
@@ -73,6 +86,11 @@ abstract class MethodTransformer extends AbstractMethodTransformer {
      * Number of restore points of the method.
      */
     private int restorePoints;
+
+    /**
+     * Trailing interrupts with the instruction pushing the return value. No instruction for void methods.
+     */
+    private final Map<MethodInsnNode, InsnList> trailingInterrupts = new HashMap<>();
 
     /**
      * Constructor.
@@ -113,11 +131,73 @@ abstract class MethodTransformer extends AbstractMethodTransformer {
         super.analyze();
 
         restorePoints = 0;
+        trailingInterrupts.clear();
         for (var methodCall : interruptibleMethodCalls) {
-            if (!isTailCall(metaInfo(methodCall))) {
+            var metaInfo = metaInfo(methodCall);
+            if (isTailCall(metaInfo)) {
+                continue;
+            }
+
+            var returnValue = metaInfo.tags.contains(TAG_INTERRUPT) ? trailingReturnValue(methodCall, metaInfo) : null;
+            if (returnValue != null) {
+                trailingInterrupts.put(methodCall, returnValue);
+            } else {
                 restorePoints++;
             }
         }
+    }
+
+    /**
+     * Check for a trailing interrupt:
+     * An interrupt directly followed by a return, or by the push of a local or a constant and its return.
+     * Pushing the return value has no side effects and its result cannot change while being interrupted,
+     * so the method may already return its value when interrupting.
+     * <p>
+     * The run method has no trailing interrupts, because it has no caller which could be resumed instead.
+     *
+     * @param interrupt
+     *         Interrupt.
+     * @param metaInfo
+     *         Meta information about the interrupt.
+     * @return The instruction pushing the return value (none for void methods), or null, if the interrupt is not trailing.
+     */
+    private @Nullable InsnList trailingReturnValue(MethodInsnNode interrupt, MetaInfo metaInfo) {
+        if (isRun(clazz, method, classInfoCache)) {
+            return null;
+        }
+        if (requireNonNull(metaInfo.frameBefore).getStackSize() != (isStatic(interrupt) ? 0 : 1)) {
+            // There is more on the stack than the owner of the interrupt.
+            return null;
+        }
+
+        var returnValue = new InsnList();
+        var next = nextInstruction(interrupt);
+        if (next != null && isPushOfLocalOrConstant(next)) {
+            returnValue.add(next.clone(Map.of()));
+            next = nextInstruction(next);
+        }
+        if (next == null || !isReturn(next) || (next.getOpcode() == RETURN) != (returnValue.size() == 0)) {
+            return null;
+        }
+
+        return returnValue;
+    }
+
+    /**
+     * Does the instruction just push a local or a constant?
+     * These instructions have no side effects and do not depend on anything but the locals.
+     *
+     * @param instruction
+     *         Instruction.
+     */
+    private static boolean isPushOfLocalOrConstant(AbstractInsnNode instruction) {
+        var opcode = instruction.getOpcode();
+        if (instruction instanceof LdcInsnNode constant) {
+            // Other constants (e.g. classes) may fail to resolve.
+            return constant.cst instanceof Number || constant.cst instanceof String;
+        }
+
+        return load(instruction) != null || opcode >= ACONST_NULL && opcode <= SIPUSH;
     }
 
     /**
@@ -206,8 +286,11 @@ abstract class MethodTransformer extends AbstractMethodTransformer {
         var position = 0;
         for (var methodCall : interruptibleMethodCalls) {
             var metaInfo = metaInfo(methodCall);
+            var trailingReturnValue = trailingInterrupts.get(methodCall);
             if (isTailCall(metaInfo)) {
                 createCaptureCodeForMethodTail(methodCall);
+            } else if (trailingReturnValue != null) {
+                createCaptureCodeForTrailingInterrupt(methodCall, trailingReturnValue);
             } else {
                 restores.add(createCaptureAndRestoreCode(methodCall, metaInfo, position++, restore));
             }
@@ -267,6 +350,43 @@ abstract class MethodTransformer extends AbstractMethodTransformer {
         replace(methodCall, instructions);
 
         return restoreLabel;
+    }
+
+    /**
+     * Insert capturing code for trailing interrupts.
+     * <p>
+     * Nothing has to be captured nor restored:
+     * The method returns its value right now, so the thread will be resumed at the calling method.
+     *
+     * @param interrupt
+     *         Interrupt to generate capturing code for.
+     * @param returnValue
+     *         Instruction pushing the return value. No instruction for void methods.
+     */
+    private void createCaptureCodeForTrailingInterrupt(MethodInsnNode interrupt, InsnList returnValue) {
+        logger.debug("      Creating capture code for trailing interrupt");
+
+        var instructions = new InsnList();
+
+        // Remove the owner of the replaced interrupt method call, if any.
+        instructions.add(popOwner(interrupt));
+        var returnType = Type.getReturnType(method.desc);
+        if (returnType.getSort() != VOID) {
+            // Save return value into the previous frame.
+            // previousFrame.returnXXX = returnValue;
+            instructions.add(returnValue);
+            instructions.add(pushPreviousFrame());
+            instructions.add(code(returnType).pushFrameReturnValue());
+        }
+        // This method is done, so the previous frame is the frame to resume at.
+        // previousFrame.stack.frame = previousFrame;
+        instructions.add(pushPreviousFrame());
+        instructions.add(threadCode.setInnermostFrame());
+        // We are serializing.
+        instructions.add(methodReturn(true));
+
+        // Replace dummy call of interrupt method by capture code.
+        replace(interrupt, instructions);
     }
 
     /**

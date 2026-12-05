@@ -293,6 +293,32 @@ public abstract class TransformerIntegration_AbstractTest {
     }
 
     /**
+     * Test trailing interrupts: Interrupts directly followed by a return.
+     */
+    @Test
+    void testTrailingInterrupt() {
+        var test = new TestTrailingInterrupt();
+        manager = new SimpleSerialThreadManager(test);
+        for (var i = 0; i < TestTrailingInterrupt.INTERRUPTS; i++) {
+            manager.execute(1);
+            assertThat(test.finished).as("finished after %d interrupts", i + 1).isFalse();
+        }
+        assertThat(test.valueLocal).isEqualTo(2);
+        assertThat(test.valueVoid).isEqualTo(1);
+        assertThat(test.valueNested).isEqualTo(18);
+        assertThat(test.valueTail).isEqualTo(4);
+        assertThat(test.valueLong).isEqualTo(15);
+        assertThat(test.valueObject).isEqualTo("a!");
+        assertThat(test.valueResumed).isEqualTo(4);
+        assertThat(test.valueStatic).isEqualTo(11);
+        assertThat(test.valueBoolean).isFalse();
+
+        manager.execute(1);
+        assertThat(test.finished).isTrue();
+        assertThat(test.valueBoolean).isTrue();
+    }
+
+    /**
      * Test interrupts in default methods of interfaces.
      */
     @Test

@@ -20,7 +20,8 @@ public final class Stack implements SerialThread {
 
     /**
      * The currently active frame.
-     * For transformers which resume frames lazily, this is the innermost captured frame, see {@link #resume()}.
+     * For transformers which resume frames lazily, this is the frame to resume at, see {@link #resume()}:
+     * The innermost captured frame, or its previous frame, if its method has nothing left to do but to return.
      */
     public StackFrame frame;
 

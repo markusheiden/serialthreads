@@ -43,6 +43,7 @@ import static org.objectweb.asm.Opcodes.INVOKEVIRTUAL;
 import static org.objectweb.asm.Opcodes.NEW;
 import static org.objectweb.asm.Opcodes.POP;
 import static org.objectweb.asm.Opcodes.PUTFIELD;
+import static org.objectweb.asm.Opcodes.SWAP;
 import static org.objectweb.asm.Type.BOOLEAN_TYPE;
 import static org.serialthreads.transformer.code.IntValueCode.push;
 
@@ -327,6 +328,17 @@ public abstract class AbstractStackCode implements ThreadCode {
         // frame.stack.frame = frame;
         instructions.add(pushThread(localFrame));
         instructions.add(new VarInsnNode(ALOAD, localFrame));
+        instructions.add(new FieldInsnNode(PUTFIELD, THREAD_IMPL_NAME, "frame", FRAME_IMPL_DESC));
+        return instructions;
+    }
+
+    @Override
+    public InsnList setInnermostFrame() {
+        var instructions = new InsnList();
+        // frame.stack.frame = frame;
+        instructions.add(new InsnNode(DUP));
+        instructions.add(new FieldInsnNode(GETFIELD, FRAME_IMPL_NAME, "stack", THREAD_IMPL_DESC));
+        instructions.add(new InsnNode(SWAP));
         instructions.add(new FieldInsnNode(PUTFIELD, THREAD_IMPL_NAME, "frame", FRAME_IMPL_DESC));
         return instructions;
     }
