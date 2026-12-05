@@ -8,6 +8,7 @@ import org.objectweb.asm.tree.InsnList;
 import org.objectweb.asm.tree.InsnNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
+import org.objectweb.asm.tree.VarInsnNode;
 import org.objectweb.asm.tree.analysis.BasicValue;
 import org.objectweb.asm.tree.analysis.Frame;
 import org.serialthreads.context.IRunnable;
@@ -328,25 +329,39 @@ public final class MethodCode {
     }
 
     /**
-     * Is an instruction a load?.
+     * The instruction as a load of a local, if it is one.
      *
      * @param instruction
      *         Instruction.
+     * @return Load instruction, {@code null} otherwise.
      */
-    public static boolean isLoad(AbstractInsnNode instruction) {
-        var opcode = instruction.getOpcode();
-        return opcode >= ILOAD && opcode <= ALOAD;
+    public static @Nullable VarInsnNode load(@Nullable AbstractInsnNode instruction) {
+        if (!(instruction instanceof VarInsnNode load)) {
+            return null;
+        }
+        var opcode = load.getOpcode();
+        if (!(opcode >= ILOAD && opcode <= ALOAD)) {
+            return null;
+        }
+        return load;
     }
 
     /**
-     * Is an instruction a store?.
+     * The instruction as a store of a local, if it is one.
      *
      * @param instruction
      *         Instruction.
+     * @return Store instruction, {@code null} otherwise.
      */
-    public static boolean isStore(AbstractInsnNode instruction) {
-        var opcode = instruction.getOpcode();
-        return opcode >= ISTORE && opcode <= ASTORE;
+    public static @Nullable VarInsnNode store(@Nullable AbstractInsnNode instruction) {
+        if (!(instruction instanceof VarInsnNode store)) {
+            return null;
+        }
+        var opcode = store.getOpcode();
+        if (!(opcode >= ISTORE && opcode <= ASTORE)) {
+            return null;
+        }
+        return store;
     }
 
     /**

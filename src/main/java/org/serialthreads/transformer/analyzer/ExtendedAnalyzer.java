@@ -4,7 +4,6 @@ import org.jspecify.annotations.Nullable;
 import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.MethodNode;
-import org.objectweb.asm.tree.VarInsnNode;
 import org.objectweb.asm.tree.analysis.Analyzer;
 import org.objectweb.asm.tree.analysis.AnalyzerException;
 import org.objectweb.asm.tree.analysis.BasicValue;
@@ -21,8 +20,8 @@ import java.util.TreeSet;
 
 import static java.util.Objects.requireNonNull;
 import static org.serialthreads.transformer.code.MethodCode.isInterface;
-import static org.serialthreads.transformer.code.MethodCode.isLoad;
-import static org.serialthreads.transformer.code.MethodCode.isStore;
+import static org.serialthreads.transformer.code.MethodCode.load;
+import static org.serialthreads.transformer.code.MethodCode.store;
 
 /**
  * Extended analyzer.
@@ -156,10 +155,13 @@ public class ExtendedAnalyzer extends Analyzer<BasicValue> {
             // The instruction is the starting point or one of its predecessors, so it is reachable and has a frame.
             var frameBefore = requireNonNull(frames[index]);
 
-            if (isLoad(instruction)) {
-                frameBefore.neededLocals.add(((VarInsnNode) instruction).var);
-            } else if (isStore(instruction)) {
-                frameBefore.neededLocals.remove(((VarInsnNode) instruction).var);
+            var load = load(instruction);
+            if (load != null) {
+                frameBefore.neededLocals.add(load.var);
+            }
+            var store = store(instruction);
+            if (store != null) {
+                frameBefore.neededLocals.remove(store.var);
             }
 
             var froms = backflow.get(index);

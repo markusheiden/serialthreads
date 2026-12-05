@@ -51,15 +51,15 @@ import static org.objectweb.asm.tree.AbstractInsnNode.METHOD_INSN;
 import static org.serialthreads.transformer.code.MethodCode.firstLocal;
 import static org.serialthreads.transformer.code.MethodCode.firstParam;
 import static org.serialthreads.transformer.code.MethodCode.isNotStatic;
-import static org.serialthreads.transformer.code.MethodCode.isLoad;
 import static org.serialthreads.transformer.code.MethodCode.isReturn;
 import static org.serialthreads.transformer.code.MethodCode.isRun;
 import static org.serialthreads.transformer.code.MethodCode.isSelfCall;
 import static org.serialthreads.transformer.code.MethodCode.isStatic;
-import static org.serialthreads.transformer.code.MethodCode.isStore;
+import static org.serialthreads.transformer.code.MethodCode.load;
 import static org.serialthreads.transformer.code.MethodCode.methodName;
 import static org.serialthreads.transformer.code.MethodCode.nextInstruction;
 import static org.serialthreads.transformer.code.MethodCode.returnInstructions;
+import static org.serialthreads.transformer.code.MethodCode.store;
 import static org.serialthreads.transformer.strategies.MetaInfo.TAG_INTERRUPT;
 import static org.serialthreads.transformer.strategies.MetaInfo.TAG_INTERRUPTIBLE;
 import static org.serialthreads.transformer.strategies.MetaInfo.TAG_TAIL_CALL;
@@ -187,13 +187,22 @@ public abstract class AbstractMethodTransformer {
      */
     private static boolean isFollowedByReturn(MethodInsnNode methodCall) {
         var next = nextInstruction(methodCall);
-        if (next instanceof VarInsnNode store && isStore(store)) {
-            if (!(nextInstruction(store) instanceof VarInsnNode load) || !isLoad(load) || load.var != store.var) {
-                return false;
-            }
-            next = nextInstruction(load);
+        if (isReturn(next)) {
+            return true;
         }
 
+        var store = store(next);
+        if (store == null) {
+            return false;
+        }
+
+        next = nextInstruction(store);
+        var load = load(next);
+        if (load == null || load.var != store.var) {
+            return false;
+        }
+
+        next = nextInstruction(load);
         return isReturn(next);
     }
 
