@@ -41,6 +41,7 @@ import static org.objectweb.asm.Opcodes.ALOAD;
 import static org.objectweb.asm.Opcodes.ATHROW;
 import static org.objectweb.asm.Opcodes.CHECKCAST;
 import static org.objectweb.asm.Opcodes.DUP;
+import static org.objectweb.asm.Opcodes.GETFIELD;
 import static org.objectweb.asm.Opcodes.GOTO;
 import static org.objectweb.asm.Opcodes.INVOKESPECIAL;
 import static org.objectweb.asm.Opcodes.INVOKEVIRTUAL;
@@ -373,6 +374,9 @@ public abstract class AbstractMethodTransformer {
     /**
      * Remove the owner of a replaced interrupt method call from the stack.
      * Interrupt methods have no parameters, so the owner is the only remainder of the call.
+     * <p>
+     * If the owner has been loaded directly before the call without any side effects,
+     * the loading instructions are removed instead of popping the owner.
      *
      * @param methodCall
      *         Interrupt method call, which will be replaced.
@@ -380,10 +384,52 @@ public abstract class AbstractMethodTransformer {
      */
     protected InsnList popOwner(MethodInsnNode methodCall) {
         var instructions = new InsnList();
-        if (isNotStatic(methodCall)) {
-            instructions.add(new InsnNode(POP));
+        if (isStatic(methodCall)) {
+            // No owner.
+            return instructions;
         }
+        if (removeOwnerLoad(methodCall)) {
+            // Loading the owner could be removed.
+            return instructions;
+        }
+        // Remove the owner.
+        instructions.add(new InsnNode(POP));
         return instructions;
+    }
+
+    /**
+     * Remove the instructions loading the owner of a method call,
+     * if they directly precede the call (that means, there are even no labels in between)
+     * and have no side effects: Either a local is loaded or a field of this.
+     * Other fields are not supported, because loading them may throw a {@link NullPointerException}.
+     *
+     * @param methodCall
+     *         Method call.
+     * @return Whether the instructions have been removed.
+     */
+    private boolean removeOwnerLoad(MethodInsnNode methodCall) {
+        var load = methodCall.getPrevious();
+        if (load == null) {
+            return false;
+        }
+
+        if (load.getOpcode() == ALOAD) {
+            // Remove the load of the owner from a local.
+            method.instructions.remove(load);
+            return true;
+        }
+
+        var loadThis = load.getPrevious();
+        if (load.getOpcode() == GETFIELD &&
+            !isStatic(method) &&
+            loadThis instanceof VarInsnNode loadLocal && loadLocal.getOpcode() == ALOAD && loadLocal.var == 0) {
+            // Remove the load of the owner from a field of "this".
+            method.instructions.remove(load);
+            method.instructions.remove(loadThis);
+            return true;
+        }
+
+        return false;
     }
 
     /**
