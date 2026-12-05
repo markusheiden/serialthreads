@@ -32,6 +32,7 @@ import static org.objectweb.asm.Opcodes.H_INVOKESTATIC;
 import static org.objectweb.asm.Opcodes.ICONST_0;
 import static org.objectweb.asm.Opcodes.ICONST_1;
 import static org.objectweb.asm.Opcodes.IFEQ;
+import static org.objectweb.asm.Opcodes.IF_ACMPEQ;
 import static org.objectweb.asm.Opcodes.IRETURN;
 import static org.objectweb.asm.Opcodes.RETURN;
 import static org.objectweb.asm.Opcodes.SIPUSH;
@@ -489,10 +490,19 @@ abstract class MethodTransformer extends AbstractMethodTransformer {
      */
     protected InsnList captureContinuation() {
         var instructions = new InsnList();
-        // frame.owner = this;
-        instructions.add(setOwner(localFrame));
-        // frame.continuation = Owner::copy;
-        instructions.add(threadCode.setContinuation(localFrame, new Handle(H_INVOKESTATIC, clazz.name, copyName, COPY_DESC, isInterface(clazz))));
+        if (requiresOwner()) {
+            // Frames are reused, so they often still contain the owner: Avoid the store of the reference and its GC barrier.
+            // if (frame.owner != this) frame.owner = this;
+            var unchanged = new LabelNode();
+            instructions.add(threadCode.pushOwner(localFrame));
+            instructions.add(new VarInsnNode(ALOAD, 0));
+            instructions.add(new JumpInsnNode(IF_ACMPEQ, unchanged));
+            instructions.add(setOwner(localFrame));
+            instructions.add(unchanged);
+        }
+        // if (frame.continuation != Owner::copy) frame.continuation = Owner::copy;
+        var handle = new Handle(H_INVOKESTATIC, clazz.name, copyName, COPY_DESC, isInterface(clazz));
+        instructions.add(threadCode.setContinuation(localFrame, handle));
         return instructions;
     }
 

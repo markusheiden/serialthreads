@@ -388,6 +388,14 @@ public abstract class AbstractMethodTransformer {
     }
 
     /**
+     * Does the method requir an owner?
+     */
+    protected boolean requiresOwner() {
+        // Static methods have no owner.
+        return !suppressOwner() && isNotStatic(method);
+    }
+
+    /**
      * Push owner (this) of the transformed method onto the frame of its caller.
      * The caller needs it to call the transformed method again when restoring.
      *
@@ -396,8 +404,7 @@ public abstract class AbstractMethodTransformer {
      * @return Generated capture code.
      */
     protected InsnList setOwner(int localPreviousFrame) {
-        if (suppressOwner() || isStatic(method)) {
-            // Static methods have no owner.
+        if (!requiresOwner()) {
             return new InsnList();
         }
 

@@ -253,6 +253,7 @@ public interface ThreadCode {
 
     /**
      * Set the method continuing the frame as {@link StackFrame#continuation}.
+     * The continuation is just stored, if it has changed, to avoid the GC barrier of the store.
      *
      * @param localFrame
      *         Number of local containing the current frame.
