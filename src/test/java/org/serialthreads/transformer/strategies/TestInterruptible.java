@@ -31,12 +31,12 @@ public class TestInterruptible extends AbstractTestInterruptible implements ITes
     public long test;
 
     /**
-     * Constructor.
+     * Set the check of the byte code transformation.
      *
      * @param checkTransformation
      *         Check, if byte code transformation was successful?.
      */
-    public TestInterruptible(boolean checkTransformation) {
+    public static void setCheckTransformation(boolean checkTransformation) {
         TestInterruptible.checkTransformation = checkTransformation;
     }
 

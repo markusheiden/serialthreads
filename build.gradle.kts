@@ -91,7 +91,6 @@ tasks.withType<JavaCompile>().configureEach {
             "OperatorPrecedence",
             "PreferredInterfaceType",
             "PrivateConstructorForUtilityClass",
-            "StaticAssignmentInConstructor",
             "SuppressWarningsWithoutExplanation",
             "SystemOut",
             "ThreadPriorityCheck",

@@ -11,7 +11,8 @@ class TestInterruptibleTest {
      */
     @Test
     void testNoTransform() {
-        var test = new TestInterruptible(false);
+        TestInterruptible.setCheckTransformation(false);
+        var test = new TestInterruptible();
         test.run();
         test.assertExpectedResult();
     }

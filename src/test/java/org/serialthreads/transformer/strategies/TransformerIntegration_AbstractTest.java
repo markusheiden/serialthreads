@@ -30,7 +30,8 @@ public abstract class TransformerIntegration_AbstractTest {
      */
     @Test
     void testTransform() {
-        var test = new TestInterruptible(true);
+        TestInterruptible.setCheckTransformation(true);
+        var test = new TestInterruptible();
 
         manager = new SimpleSerialThreadManager(test);
         manager.execute();
