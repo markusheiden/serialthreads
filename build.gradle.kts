@@ -101,7 +101,6 @@ tasks.withType<JavaCompile>().configureEach {
             "UnusedVariable",
             "Var",
             "VarWithPrimitive",
-            "VoidMissingNullable",
             "WaitNotInLoop"
         )
         option("NullAway:AnnotatedPackages", "org.serialthreads")

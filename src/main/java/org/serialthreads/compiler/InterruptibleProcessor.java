@@ -1,5 +1,6 @@
 package org.serialthreads.compiler;
 
+import org.jspecify.annotations.Nullable;
 import org.serialthreads.Interruptible;
 
 import javax.annotation.processing.AbstractProcessor;
@@ -36,9 +37,9 @@ public class InterruptibleProcessor extends AbstractProcessor {
     /**
      * Inner visitor class for scanning types.
      */
-    private class Scanner extends ElementScanner14<Void, Void> {
+    private class Scanner extends ElementScanner14<@Nullable Void, @Nullable Void> {
         @Override
-        public Void visitExecutable(ExecutableElement element, Void dummy) {
+        public @Nullable Void visitExecutable(ExecutableElement element, @Nullable Void dummy) {
             try {
                 check(element);
             } catch (RuntimeException e) {
