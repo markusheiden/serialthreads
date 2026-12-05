@@ -6,8 +6,8 @@ import org.junit.jupiter.api.extension.ExtensionContext;
 import org.junit.jupiter.api.extension.ExtensionContext.Namespace;
 import org.junit.jupiter.api.extension.InvocationInterceptor;
 import org.junit.jupiter.api.extension.ReflectiveInvocationContext;
-import org.serialthreads.transformer.ITransformer;
-import org.serialthreads.transformer.classcache.IClassInfoCache;
+import org.serialthreads.transformer.IStrategy;
+import org.serialthreads.transformer.Strategies;
 
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -155,8 +155,16 @@ public class TransformingExtension implements InvocationInterceptor {
         var transform = findTransform(testClass);
         return new TransformingClassLoader(
                 testClass.getClassLoader(),
-                classInfoCache -> createTransformer(transform.transformer(), classInfoCache),
+                strategy(transform),
                 transform.classPrefixes());
+    }
+
+    /**
+     * The strategy of the transformation: {@link Strategies#DEFAULT}, if {@link Transform} does not name one.
+     */
+    private IStrategy strategy(Transform transform) {
+        var name = transform.strategy();
+        return name.isEmpty() ? Strategies.DEFAULT : Strategies.byName(name);
     }
 
     /**
@@ -172,18 +180,6 @@ public class TransformingExtension implements InvocationInterceptor {
         }
 
         throw new IllegalStateException("No @Transform found for " + testClass.getName());
-    }
-
-    private ITransformer createTransformer(
-            Class<? extends ITransformer> transformerClass,
-            IClassInfoCache classInfoCache) {
-        try {
-            return transformerClass
-                    .getConstructor(IClassInfoCache.class)
-                    .newInstance(classInfoCache);
-        } catch (Exception e) {
-            throw new IllegalStateException("Invalid transformer " + transformerClass.getName(), e);
-        }
     }
 
     /**

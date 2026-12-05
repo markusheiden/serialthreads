@@ -18,11 +18,11 @@ import static org.serialthreads.transformer.ByteCodes.byteCode;
 import static org.serialthreads.transformer.ByteCodes.readClass;
 
 /**
- * Test that the strategies passing the owner at method entry just do so, if the method may be restored.
+ * Test that the strategies capturing the owner just do so, if the method may be restored.
  */
 class OwnerCaptureTest {
     static Stream<IStrategy> strategies() {
-        return Stream.of(Strategies.FREQUENT3, Strategies.FREQUENT4);
+        return Stream.of(Strategies.FREQUENT3, Strategies.FREQUENT4, Strategies.FREQUENT5);
     }
 
     /**

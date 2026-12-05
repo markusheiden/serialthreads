@@ -1,5 +1,6 @@
 package org.serialthreads.transformer.code;
 
+import org.objectweb.asm.Handle;
 import org.objectweb.asm.tree.FieldNode;
 import org.objectweb.asm.tree.InsnList;
 import org.objectweb.asm.tree.MethodInsnNode;
@@ -245,4 +246,46 @@ public interface ThreadCode {
      * @return Generated code.
      */
     InsnList restoreFrame(MethodNode method, MethodInsnNode methodCall, MetaInfo metaInfo, int localFrame);
+
+    //
+    // Lazy restore: Resume just the innermost captured frame.
+    //
+
+    /**
+     * Set handle of the method continuing the frame as {@link StackFrame#handle}.
+     *
+     * @param localFrame
+     *         Number of local containing the current frame.
+     * @param handle
+     *         Handle of the method continuing the frame.
+     * @return Generated capture code.
+     */
+    InsnList setHandle(int localFrame, Handle handle);
+
+    /**
+     * Set frame as the innermost captured frame: "frame.stack.frame = frame".
+     *
+     * @param localFrame
+     *         Number of local containing the current frame.
+     * @return Generated capture code.
+     */
+    InsnList setInnermostFrame(int localFrame);
+
+    /**
+     * Push {@link StackFrame#previous} onto stack.
+     *
+     * @param localFrame
+     *         Number of local containing the current frame.
+     * @return Generated code.
+     */
+    InsnList pushPreviousFrame(int localFrame);
+
+    /**
+     * Resume the innermost captured frame and push the result of {@link Stack#resume()} onto stack.
+     *
+     * @param localFrame
+     *         Number of local containing the first frame.
+     * @return Generated restore code.
+     */
+    InsnList pushResume(int localFrame);
 }

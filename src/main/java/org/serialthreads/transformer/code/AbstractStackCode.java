@@ -1,5 +1,6 @@
 package org.serialthreads.transformer.code;
 
+import org.objectweb.asm.Handle;
 import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.FieldInsnNode;
 import org.objectweb.asm.tree.FieldNode;
@@ -7,6 +8,7 @@ import org.objectweb.asm.tree.InsnList;
 import org.objectweb.asm.tree.InsnNode;
 import org.objectweb.asm.tree.JumpInsnNode;
 import org.objectweb.asm.tree.LabelNode;
+import org.objectweb.asm.tree.LdcInsnNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.TypeInsnNode;
 import org.objectweb.asm.tree.VarInsnNode;
@@ -14,6 +16,8 @@ import org.serialthreads.context.SerialThread;
 import org.serialthreads.context.SerialThreadManager;
 import org.serialthreads.context.Stack;
 import org.serialthreads.context.StackFrame;
+
+import java.lang.invoke.MethodHandle;
 
 import static org.objectweb.asm.Opcodes.ACC_FINAL;
 import static org.objectweb.asm.Opcodes.ACC_PRIVATE;
@@ -39,6 +43,7 @@ import static org.serialthreads.transformer.code.IntValueCode.push;
  * Base code that is independent of stack frame storage algorithm.
  */
 public abstract class AbstractStackCode implements ThreadCode {
+    private static final String HANDLE_DESC = Type.getType(MethodHandle.class).getDescriptor();
     private static final String OBJECT_DESC = Type.getType(Object.class).getDescriptor();
     private static final String MANAGER_NAME = Type.getType(SerialThreadManager.class).getInternalName();
     private static final String THREAD_DESC = Type.getType(SerialThread.class).getDescriptor();
@@ -261,6 +266,48 @@ public abstract class AbstractStackCode implements ThreadCode {
         // stack = frame.method;
         instructions.add(new VarInsnNode(ALOAD, localFrame));
         instructions.add(new FieldInsnNode(GETFIELD, FRAME_IMPL_NAME, "method", "I"));
+        return instructions;
+    }
+
+    //
+    // Lazy restore: Resume just the innermost captured frame.
+    //
+
+    @Override
+    public InsnList setHandle(int localFrame, Handle handle) {
+        var instructions = new InsnList();
+        // frame.handle = handle;
+        instructions.add(new VarInsnNode(ALOAD, localFrame));
+        instructions.add(new LdcInsnNode(handle));
+        instructions.add(new FieldInsnNode(PUTFIELD, FRAME_IMPL_NAME, "handle", HANDLE_DESC));
+        return instructions;
+    }
+
+    @Override
+    public InsnList setInnermostFrame(int localFrame) {
+        var instructions = new InsnList();
+        // frame.stack.frame = frame;
+        instructions.add(pushThread(localFrame));
+        instructions.add(new VarInsnNode(ALOAD, localFrame));
+        instructions.add(new FieldInsnNode(PUTFIELD, THREAD_IMPL_NAME, "frame", FRAME_IMPL_DESC));
+        return instructions;
+    }
+
+    @Override
+    public InsnList pushPreviousFrame(int localFrame) {
+        var instructions = new InsnList();
+        // stack = frame.previous;
+        instructions.add(new VarInsnNode(ALOAD, localFrame));
+        instructions.add(new FieldInsnNode(GETFIELD, FRAME_IMPL_NAME, "previous", FRAME_IMPL_DESC));
+        return instructions;
+    }
+
+    @Override
+    public InsnList pushResume(int localFrame) {
+        var instructions = new InsnList();
+        // stack = frame.stack.resume();
+        instructions.add(pushThread(localFrame));
+        instructions.add(new MethodInsnNode(INVOKEVIRTUAL, THREAD_IMPL_NAME, "resume", "()Z", false));
         return instructions;
     }
 }

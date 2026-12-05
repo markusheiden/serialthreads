@@ -6,6 +6,11 @@ import org.serialthreads.transformer.strategies.TransformerIntegration_AbstractT
 /**
  * Integration test for {@link FrequentInterruptsTransformer2}.
  */
-@Transform(transformer = FrequentInterruptsTransformer2.class)
+@Transform(strategy = FrequentInterruptsTransformer2.STRATEGY)
 class FrequentInterruptsTransformer2_IntegrationTest extends TransformerIntegration_AbstractTest {
+    @Override
+    protected boolean supportsDefaultMethods() {
+        // The thread is held in a field, which is not possible for interfaces.
+        return false;
+    }
 }

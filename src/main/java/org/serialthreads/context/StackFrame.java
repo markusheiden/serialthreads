@@ -3,6 +3,7 @@ package org.serialthreads.context;
 import org.jspecify.annotations.Nullable;
 
 import java.io.Serializable;
+import java.lang.invoke.MethodHandle;
 import java.util.Arrays;
 
 /**
@@ -20,6 +21,14 @@ public final class StackFrame implements Serializable {
     // Method owner and index of restore code.
     public @Nullable Object owner;
     public int method;
+
+    /**
+     * Handle of the method which continues the execution of this frame: {@code boolean (StackFrame)}.
+     * Set when capturing the frame, used only by transformers which resume frames lazily, see {@link Stack#resume()}.
+     * Not serializable, so a deserialized thread cannot be resumed by these transformers.
+     */
+    @SuppressWarnings("NullAway.Init")
+    public transient MethodHandle handle;
 
     // Size of frame.
     private int size;

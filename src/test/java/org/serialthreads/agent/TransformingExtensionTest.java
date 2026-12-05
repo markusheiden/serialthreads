@@ -26,7 +26,7 @@ import static org.junit.jupiter.api.DynamicTest.dynamicTest;
  * Note: All classes of this test are loaded by the {@link TransformingClassLoader},
  * so classes of this project have to be compared by name instead of identity.
  */
-@Transform(transformer = FrequentInterruptsTransformer4.class)
+@Transform(strategy = FrequentInterruptsTransformer4.STRATEGY)
 class TransformingExtensionTest extends TransformingExtensionAbstractTest {
     /**
      * Value set by {@link #setUp()} to check that all lifecycle methods run on the same transformed instance.

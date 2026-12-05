@@ -1,0 +1,432 @@
+package org.serialthreads.transformer.strategies.frequent5;
+
+import org.jspecify.annotations.Nullable;
+import org.objectweb.asm.Handle;
+import org.objectweb.asm.Type;
+import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.InsnList;
+import org.objectweb.asm.tree.InsnNode;
+import org.objectweb.asm.tree.JumpInsnNode;
+import org.objectweb.asm.tree.LabelNode;
+import org.objectweb.asm.tree.MethodInsnNode;
+import org.objectweb.asm.tree.MethodNode;
+import org.objectweb.asm.tree.VarInsnNode;
+import org.objectweb.asm.tree.analysis.AnalyzerException;
+import org.serialthreads.context.Stack;
+import org.serialthreads.transformer.classcache.IClassInfoCache;
+import org.serialthreads.transformer.code.LocalVariablesShifter;
+import org.serialthreads.transformer.strategies.AbstractMethodTransformer;
+import org.serialthreads.transformer.strategies.MetaInfo;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.objectweb.asm.Opcodes.ALOAD;
+import static org.objectweb.asm.Opcodes.H_INVOKESTATIC;
+import static org.objectweb.asm.Opcodes.ICONST_0;
+import static org.objectweb.asm.Opcodes.ICONST_1;
+import static org.objectweb.asm.Opcodes.IFEQ;
+import static org.objectweb.asm.Opcodes.IRETURN;
+import static org.objectweb.asm.Opcodes.RETURN;
+import static org.objectweb.asm.Type.BOOLEAN_TYPE;
+import static org.objectweb.asm.Type.VOID;
+import static org.serialthreads.transformer.code.MethodCode.escapeForMethodName;
+import static org.serialthreads.transformer.code.MethodCode.firstLocal;
+import static org.serialthreads.transformer.code.MethodCode.isInterface;
+import static org.serialthreads.transformer.code.MethodCode.isNotVoid;
+import static org.serialthreads.transformer.code.MethodCode.isRun;
+import static org.serialthreads.transformer.code.MethodCode.methodName;
+import static org.serialthreads.transformer.code.MethodCode.returnInstructions;
+import static org.serialthreads.transformer.code.ValueCodeFactory.code;
+import static org.serialthreads.transformer.strategies.MetaInfo.TAG_INTERRUPT;
+import static org.serialthreads.transformer.strategies.MetaInfo.TAG_TAIL_CALL;
+
+/**
+ * Base class for method transformers of {@link FrequentInterruptsTransformer5}.
+ * <p>
+ * Each interruptible method call except tail calls is a restore point of its method.
+ * Tail calls are no restore points:
+ * The called method reuses the frame of the calling method, so the calling method is skipped when resuming.
+ */
+abstract class MethodTransformer extends AbstractMethodTransformer {
+    /**
+     * Descriptor of copied methods: {@code boolean (StackFrame)}.
+     */
+    protected static final String COPY_DESC = "(" + FRAME_IMPL_DESC + ")" + BOOLEAN_TYPE;
+
+    /**
+     * Local holding the previous frame.
+     */
+    protected final int localPreviousFrame;
+
+    /**
+     * Local holding the current frame.
+     */
+    protected final int localFrame;
+
+    /**
+     * Name of the copy of the method.
+     */
+    protected final String copyName;
+
+    /**
+     * Number of restore points of the method.
+     */
+    private int restorePoints;
+
+    /**
+     * Constructor.
+     *
+     * @param clazz
+     *         Class to transform.
+     * @param method
+     *         Method to transform.
+     * @param classInfoCache
+     *         Class cache to use.
+     */
+    protected MethodTransformer(ClassNode clazz, MethodNode method, IClassInfoCache classInfoCache) {
+        super(clazz, method, classInfoCache);
+
+        this.localPreviousFrame = local(0);
+        this.localFrame = local(1);
+        this.copyName = method.name + "$$" + escapeForMethodName(method.desc) + "$$";
+    }
+
+    /**
+     * Shift index of the locals to get place for the two needed new locals.
+     * Local 0: previous frame, local 1: frame.
+     */
+    protected void shiftLocals() {
+        LocalVariablesShifter.shift(firstLocal(method), 2, method);
+    }
+
+    /**
+     * Add names for added locals.
+     */
+    protected void nameLocals() {
+        nameLocal(localPreviousFrame, FRAME_IMPL_DESC, "previousFrame");
+        nameLocal(localFrame, FRAME_IMPL_DESC, "frame");
+    }
+
+    @Override
+    protected void analyze() throws AnalyzerException {
+        super.analyze();
+
+        restorePoints = 0;
+        for (var methodCall : interruptibleMethodCalls) {
+            if (!isTailCall(metaInfo(methodCall))) {
+                restorePoints++;
+            }
+        }
+    }
+
+    /**
+     * Change parameters of a method.
+     * Inserts the previous frame as additional parameter at the end.
+     *
+     * @param desc
+     *         Parameters.
+     * @return Changed parameters.
+     */
+    protected String changeDesc(String desc) {
+        var index = desc.indexOf(")");
+        return desc.substring(0, index) + FRAME_IMPL_DESC + ")" + BOOLEAN_TYPE;
+    }
+
+    /**
+     * Additionally push the frame argument onto the stack for all interruptible method calls.
+     * Alters the method descriptor to reflect these changes.
+     * <p>
+     * Tail calls get the previous frame, so the called method reuses the frame of this method.
+     */
+    protected void addFrame() {
+        var instructions = method.instructions;
+
+        for (var methodCall : interruptibleMethodCalls) {
+            var metaInfo = metaInfo(methodCall);
+            if (!metaInfo.tags.contains(TAG_INTERRUPT)) {
+                instructions.insertBefore(methodCall, isTailCall(metaInfo) ? pushPreviousFrame() : pushFrame());
+                methodCall.desc = changeDesc(methodCall.desc);
+            }
+        }
+    }
+
+    /**
+     * Push the current frame onto the stack.
+     */
+    private InsnList pushFrame() {
+        var instructions = new InsnList();
+        instructions.add(new VarInsnNode(ALOAD, localFrame));
+        return instructions;
+    }
+
+    /**
+     * Push the previous frame onto the stack.
+     */
+    protected abstract InsnList pushPreviousFrame();
+
+    /**
+     * Replace returns with returns of the serializing flag.
+     * The return value will be captured in the thread.
+     */
+    protected void replaceReturns() {
+        logger.debug("      Replacing returns");
+
+        var returnType = Type.getReturnType(method.desc);
+        for (var returnInstruction : returnInstructions(method)) {
+            // A return after a tail call needs no special handling:
+            // The capture code of the tail call returns on its own, the return value has already been saved into the thread.
+            // So this return will only be reached by other method calls or instructions, if at all.
+            var replacement = new InsnList();
+            if (returnType.getSort() != VOID) {
+                // Save return value into the thread.
+                // frame.stack.returnXXX = stack;
+                replacement.add(threadCode.pushThread(localFrame));
+                replacement.add(code(returnType).pushReturnValue());
+            }
+            replacement.add(methodReturn(false));
+
+            replace(returnInstruction, replacement);
+        }
+    }
+
+    //
+    // Capture and restore code inserted after method calls.
+    //
+
+    /**
+     * Inserts capture code and optionally restore code after method calls.
+     *
+     * @param restore
+     *         Generate restore code too?.
+     * @return Labels pointing to the generated restore codes of the restore points.
+     */
+    protected List<LabelNode> insertCaptureCode(boolean restore) {
+        var restores = new ArrayList<LabelNode>(restorePoints);
+        var position = 0;
+        for (var methodCall : interruptibleMethodCalls) {
+            var metaInfo = metaInfo(methodCall);
+            if (isTailCall(metaInfo)) {
+                createCaptureCodeForMethodTail(methodCall);
+            } else {
+                restores.add(createCaptureAndRestoreCode(methodCall, metaInfo, position++, restore));
+            }
+        }
+
+        return restores;
+    }
+
+    @Override
+    protected LabelNode createCaptureAndRestoreCode(MethodInsnNode methodCall, MetaInfo metaInfo, int position, boolean restore) {
+        if (metaInfo.tags.contains(TAG_INTERRUPT)) {
+            return createCaptureAndRestoreCodeForInterrupt(methodCall, metaInfo, position, restore);
+        } else {
+            return createCaptureAndRestoreCodeForMethod(methodCall, metaInfo, position, restore);
+        }
+    }
+
+    /**
+     * Insert frame capturing and restore code for interrupts.
+     *
+     * @param methodCall
+     *         Method call to generate capturing code for.
+     * @param metaInfo
+     *         Meta information about method call.
+     * @param position
+     *         Position of the restore point in method.
+     * @param restore
+     *         Generate restore code too?.
+     * @return Label to restore code.
+     */
+    private LabelNode createCaptureAndRestoreCodeForInterrupt(MethodInsnNode methodCall, MetaInfo metaInfo, int position, boolean restore) {
+        logger.debug("      Creating capture code for interrupt");
+
+        var instructions = new InsnList();
+
+        // Remove the owner of the replaced interrupt method call, if any.
+        instructions.add(popOwner(methodCall));
+        // Capture frame and return early.
+        instructions.add(captureFrame(methodCall, metaInfo, position));
+        // This is the frame to resume at.
+        // frame.stack.frame = frame;
+        instructions.add(threadCode.setInnermostFrame(localFrame));
+        // We are serializing.
+        instructions.add(methodReturn(true));
+
+        // Restore code to continue.
+        var restoreLabel = new LabelNode();
+        if (restore) {
+            instructions.add(restoreLabel);
+
+            // Restore frame.
+            instructions.add(threadCode.restoreFrame(method, methodCall, metaInfo, localFrame));
+            // Continue.
+        }
+
+        // Replace dummy call of interrupt method by capture and restore code.
+        replace(methodCall, instructions);
+
+        return restoreLabel;
+    }
+
+    /**
+     * Insert frame capturing and restore code after method calls.
+     *
+     * @param methodCall
+     *         Method call to generate capturing code for.
+     * @param metaInfo
+     *         Meta information about method call.
+     * @param position
+     *         Position of the restore point in method.
+     * @param restore
+     *         Generate restore code too?.
+     * @return Label to restore code.
+     */
+    private LabelNode createCaptureAndRestoreCodeForMethod(MethodInsnNode methodCall, MetaInfo metaInfo, int position, boolean restore) {
+        logger.debug("      Creating capture code for method call to {}", methodName(methodCall));
+
+        var normal = new LabelNode();
+
+        var instructions = new InsnList();
+
+        // If not serializing "GOTO" normal.
+        instructions.add(new JumpInsnNode(IFEQ, normal));
+
+        // Capture frame and return early.
+        instructions.add(captureFrame(methodCall, metaInfo, position));
+        // We are serializing.
+        instructions.add(methodReturn(true));
+
+        // Restore code to continue.
+        var restoreLabel = new LabelNode();
+        if (restore) {
+            instructions.add(restoreLabel);
+
+            // The called method has not to be called again, because it has already been continued and exited normally.
+            // Restore stack "under" the returned value, if any.
+            instructions.add(threadCode.restoreFrame(method, methodCall, metaInfo, localFrame));
+            // Continue.
+        }
+
+        // Normal execution.
+        instructions.add(normal);
+        // Restore return value of call, if any.
+        if (isNotVoid(methodCall)) {
+            // stack = frame.stack.returnXXX;
+            instructions.add(threadCode.pushThread(localFrame));
+            instructions.add(code(Type.getReturnType(methodCall.desc)).popReturnValue());
+        }
+
+        // Insert capture code.
+        method.instructions.insert(methodCall, instructions);
+
+        return restoreLabel;
+    }
+
+    /**
+     * Insert capturing code after method tail calls.
+     * <p>
+     * Nothing has to be captured nor restored:
+     * The called method reuses the frame of this method, so this method is skipped when resuming.
+     * The return value has already been stored into the thread by the called method.
+     *
+     * @param methodCall
+     *         Method call to generate capturing code for.
+     */
+    private void createCaptureCodeForMethodTail(MethodInsnNode methodCall) {
+        logger.debug("      Creating capture code for method tail call to {}", methodName(methodCall));
+
+        // The serializing flag is already on the stack from the method call.
+        // return serializing;
+        method.instructions.insert(methodCall, methodReturn(null));
+    }
+
+    /**
+     * Capture the frame for a restore point.
+     *
+     * @param methodCall
+     *         Method call to generate capturing code for.
+     * @param metaInfo
+     *         Meta information about method call.
+     * @param position
+     *         Position of the restore point in method.
+     */
+    private InsnList captureFrame(MethodInsnNode methodCall, MetaInfo metaInfo, int position) {
+        var instructions = new InsnList();
+
+        instructions.add(threadCode.captureFrame(method, methodCall, metaInfo, localFrame));
+        if (restorePoints > 1) {
+            // frame.method = position;
+            instructions.add(threadCode.setMethod(localFrame, position));
+        }
+        instructions.add(captureContinuation());
+
+        return instructions;
+    }
+
+    /**
+     * Capture the owner and the handle of the copied method into the frame.
+     * These are needed by {@link Stack#resume()} to continue the method.
+     */
+    protected InsnList captureContinuation() {
+        var instructions = new InsnList();
+        // frame.owner = this;
+        instructions.add(setOwner(localFrame));
+        // frame.handle = copy;
+        instructions.add(threadCode.setHandle(localFrame, new Handle(H_INVOKESTATIC, clazz.name, copyName, COPY_DESC, isInterface(clazz))));
+        return instructions;
+    }
+
+    /**
+     * Does the method need a frame for storing its state?.
+     * A frame is needed, if the method has at least one restore point.
+     */
+    protected final boolean needsFrame() {
+        return restorePoints > 0;
+    }
+
+    /**
+     * Check if the given instruction is a tail call.
+     * Ignores run() methods, because they have a special return value handling.
+     *
+     * @param metaInfo
+     *         Meta information about method call.
+     */
+    protected final boolean isTailCall(MetaInfo metaInfo) {
+        return metaInfo.tags.contains(TAG_TAIL_CALL) &&
+               !isRun(clazz, method, classInfoCache);
+    }
+
+    //
+    //
+    //
+
+    /**
+     * Create return instruction for method.
+     *
+     * @param serializing
+     *         Serializing flag. Null means the serializing flag is already on the stack.
+     */
+    protected InsnList methodReturn(@Nullable Boolean serializing) {
+        var instructions = new InsnList();
+        if (isRun(clazz, method, classInfoCache)) {
+            instructions.add(new InsnNode(RETURN));
+        } else if (serializing != null) {
+            instructions.add(new InsnNode(serializing ? ICONST_1 : ICONST_0));
+            instructions.add(new InsnNode(IRETURN));
+        } else {
+            // Serializing flag is already on the stack.
+            instructions.add(new InsnNode(IRETURN));
+        }
+        return instructions;
+    }
+
+    /**
+     * Fix maxs of method.
+     * These do not have to be exact (but may not be too small!), because it is just for debugging purposes.
+     */
+    protected void fixMaxs() {
+        method.maxLocals += 1;
+        method.maxStack = Math.max(method.maxStack + 2, 5);
+    }
+}

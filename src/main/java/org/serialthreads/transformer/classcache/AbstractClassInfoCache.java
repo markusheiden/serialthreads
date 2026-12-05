@@ -143,6 +143,10 @@ public abstract class AbstractClassInfoCache implements IClassInfoCache {
             // Arrays are not interruptible.
             return false;
         }
+        if (isSignaturePolymorphic(owner)) {
+            // Signature polymorphic methods are called with arbitrary descriptors and are not interruptible.
+            return false;
+        }
 
         var classInfo = getClassInfo(owner);
         var result = classInfo.isInterruptible(name + desc) || classInfo.isInterrupt(name + desc);
@@ -159,6 +163,10 @@ public abstract class AbstractClassInfoCache implements IClassInfoCache {
     public boolean isInterrupt(String owner, String name, String desc) {
         if (owner.startsWith("[")) {
             // Arrays are not interruptible.
+            return false;
+        }
+        if (isSignaturePolymorphic(owner)) {
+            // Signature polymorphic methods are called with arbitrary descriptors and are not interruptible.
             return false;
         }
 
@@ -303,5 +311,17 @@ public abstract class AbstractClassInfoCache implements IClassInfoCache {
         }
 
         return result;
+    }
+
+    /**
+     * Does the class declare signature polymorphic methods?
+     * Calls of these methods have descriptors which are not declared by the class.
+     *
+     * @param owner
+     *         Internal name of the class.
+     */
+    private static boolean isSignaturePolymorphic(String owner) {
+        return owner.equals("java/lang/invoke/MethodHandle") ||
+               owner.equals("java/lang/invoke/VarHandle");
     }
 }

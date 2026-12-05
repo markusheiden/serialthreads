@@ -1,0 +1,120 @@
+package org.serialthreads.transformer.strategies.frequent5;
+
+import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.InsnList;
+import org.objectweb.asm.tree.InsnNode;
+import org.objectweb.asm.tree.JumpInsnNode;
+import org.objectweb.asm.tree.LabelNode;
+import org.objectweb.asm.tree.MethodNode;
+import org.objectweb.asm.tree.analysis.AnalyzerException;
+import org.serialthreads.context.Stack;
+import org.serialthreads.transformer.classcache.IClassInfoCache;
+
+import java.util.List;
+
+import static org.objectweb.asm.Opcodes.IFEQ;
+import static org.objectweb.asm.Opcodes.RETURN;
+
+/**
+ * Method transformer for run methods.
+ * <p>
+ * The run method resumes the innermost captured frame via {@link Stack#resume()}.
+ * It continues itself not until all methods called by it have exited.
+ */
+class RunMethodTransformer extends MethodTransformer {
+    /**
+     * Constructor.
+     *
+     * @param clazz
+     *         Class to transform.
+     * @param method
+     *         Method to transform.
+     * @param classInfoCache
+     *         Class cache to use.
+     */
+    protected RunMethodTransformer(ClassNode clazz, MethodNode method, IClassInfoCache classInfoCache) {
+        super(clazz, method, classInfoCache);
+    }
+
+    /**
+     * Transform method.
+     *
+     * @return Transformed method.
+     * @throws AnalyzerException
+     *         In case of incorrect byte code of the original method.
+     */
+    public MethodNode transform() throws AnalyzerException {
+        shiftLocals();
+        analyze();
+
+        replaceRunReturns();
+        var restores = insertCaptureCode(true);
+        createRestoreHandler(restores);
+        addFrame();
+        fixMaxs();
+        nameLocals();
+
+        return method;
+    }
+
+    @Override
+    protected InsnList pushPreviousFrame() {
+        throw new IllegalStateException("The run method has no previous frame and no tail calls");
+    }
+
+    @Override
+    protected InsnList captureContinuation() {
+        // The run method is not continued via its frame, it continues itself.
+        return new InsnList();
+    }
+
+    /**
+     * Insert frame restoring code at the begin of the run() method.
+     *
+     * @param restores
+     *         Labels pointing to the generated restore codes for method calls.
+     */
+    private void createRestoreHandler(List<LabelNode> restores) {
+        if (restores.isEmpty()) {
+            logger.debug("    No restore handler needed for run");
+            return;
+        }
+
+        logger.debug("    Creating restore handler for run");
+
+        var instructions = new InsnList();
+
+        // frame = this.$$frame$$;
+        instructions.add(threadCode.getRunFrame(clazz.name, localFrame));
+
+        // Continue the methods called by run, starting at the innermost captured frame.
+        // if (frame.stack.resume()) return;
+        var resumed = new LabelNode();
+        instructions.add(threadCode.pushResume(localFrame));
+        instructions.add(new JumpInsnNode(IFEQ, resumed));
+        instructions.add(new InsnNode(RETURN));
+        instructions.add(resumed);
+
+        // All methods called by run have exited -> continue run itself.
+
+        // Add label for first call of run() at index -1, see "startIndex" below.
+        // Empty frames are expected to have method == -1.
+        var startRun = new LabelNode();
+        restores.add(0, startRun);
+
+        instructions.add(restoreCodeDispatcher(localFrame, restores, -1));
+
+        // Dummy startup code.
+        instructions.add(startRun);
+
+        // Reset method to 0 for the case that there is just one normal restore code (except startRun),
+        // because if there is just one normal restore code, the method index will not be captured.
+        // So we set the correct one (0) for this case.
+        if (restores.size() == 2) {
+            instructions.add(threadCode.setMethod(localFrame, 0));
+        }
+        // Continue with normal code.
+
+        method.instructions.insertBefore(method.instructions.getFirst(), instructions);
+    }
+}

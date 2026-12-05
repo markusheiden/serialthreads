@@ -40,11 +40,15 @@ Bytecode transformation is triggered at class load time by either:
 
 ### Strategies (`org.serialthreads.transformer.strategies`)
 
-Four strategies trade off between code size and performance; `FREQUENT4` is the default. Each lives in its own subpackage and provides:
+Five strategies trade off between code size and performance; `FREQUENT5` is the default (`Strategies.DEFAULT`), the system property `serialthreads.strategy` (e.g. `FREQUENT4`) overrides it. Strategies are looked up by their names via `Strategies.byName()`; `@Transform(strategy = "FREQUENT4")` selects the strategy of a test, without it the test uses `Strategies.DEFAULT`. Each strategy lives in its own subpackage and provides:
 - `OriginalMethodTransformer` — rewrites the original method to save state on interrupt
 - `CopyMethodTransformer` — generates a copy of the method used to restore state
 - `RunMethodTransformer` — transforms the top-level `run()` method
 - `MethodTransformer` — shared method-level transformation logic
+
+`FREQUENT` to `FREQUENT4` restore the whole call stack on resume: each method calls the copy of the method it has been interrupted in.
+
+`FREQUENT5` restores the call stack lazily: each captured frame holds a method handle (`StackFrame.handle`) of the static copy of its method. `run()` calls `Stack.resume()`, which continues just the innermost captured frame (`Stack.frame`) and continues the frame of the caller not until the callee exits. Copies are private static methods `boolean (StackFrame)`, which restore `this` from `StackFrame.owner`. Tail calls pass the previous frame, so the callee reuses the frame of its caller and the caller is skipped on resume. A call via a method handle is not inlined, so it can only pay off for deep call stacks whose outer frames stay captured over many interrupts. Measured with jem (`./gradlew c64Benchmark`, C64 at the BASIC prompt) it is about 6% slower than `FREQUENT4` (151 vs. 142–145 ns/tick): on average just 0.66 frames are captured below `run()`.
 
 ### Runtime (`org.serialthreads.context`)
 

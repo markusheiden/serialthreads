@@ -6,6 +6,5 @@ import org.serialthreads.transformer.strategies.TransformerIntegration_AbstractT
 /**
  * Integration test for {@link FrequentInterruptsTransformer3}.
  */
-@Transform(transformer = FrequentInterruptsTransformer3.class)
-class FrequentInterruptsTransformer3_IntegrationTest extends TransformerIntegration_AbstractTest {
-}
+@Transform(strategy = FrequentInterruptsTransformer3.STRATEGY)
+class FrequentInterruptsTransformer3_IntegrationTest extends TransformerIntegration_AbstractTest {}

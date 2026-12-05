@@ -1,8 +1,7 @@
 package org.serialthreads.agent;
 
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.serialthreads.transformer.ITransformer;
-import org.serialthreads.transformer.strategies.frequent3.FrequentInterruptsTransformer3;
+import org.serialthreads.transformer.Strategies;
 
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Inherited;
@@ -19,9 +18,10 @@ import java.lang.annotation.Target;
 @ExtendWith(TransformingExtension.class)
 public @interface Transform {
     /**
-     * Transformer class.
+     * Name of the transformation strategy, see {@link Strategies#byName(String)}, e.g. "FREQUENT5".
+     * Empty (the default) for {@link Strategies#DEFAULT}.
      */
-    Class<? extends ITransformer> transformer() default FrequentInterruptsTransformer3.class;
+    String strategy() default "";
 
     /**
      * Prefixes of classes to transform. "org.serialthreads." will always be added.

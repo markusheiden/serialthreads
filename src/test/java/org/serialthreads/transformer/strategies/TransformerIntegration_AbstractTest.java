@@ -11,6 +11,7 @@ import org.serialthreads.context.SimpleSerialThreadManager;
 import java.util.function.Function;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assumptions.assumeThat;
 
 /**
  * Integration test for transformer.
@@ -266,6 +267,48 @@ public abstract class TransformerIntegration_AbstractTest {
         assertThat(test.valueOwner).isEqualTo(-1);
         manager.execute(1);
         assertThat(test.valueOwner).isEqualTo(15);
+    }
+
+    /**
+     * Test interrupts at different levels of the call stack, in overridden and static methods.
+     */
+    @Test
+    void testDeepStack() {
+        var test = new TestDeepStack();
+        manager = new SimpleSerialThreadManager(test);
+        for (var i = 0; i < TestDeepStack.INTERRUPTS; i++) {
+            manager.execute(1);
+            assertThat(test.finished).as("finished after %d interrupts", i + 1).isFalse();
+        }
+        assertThat(test.valueLevels).isEqualTo(281);
+        assertThat(test.valueSuper).isEqualTo(1101);
+        assertThat(test.valueTail).isEqualTo(-1);
+
+        manager.execute(1);
+        assertThat(test.finished).isTrue();
+        assertThat(test.valueTail).isEqualTo(9);
+    }
+
+    /**
+     * Test interrupts in default methods of interfaces.
+     */
+    @Test
+    void testDefaultMethod() {
+        assumeThat(supportsDefaultMethods()).as("strategy supports default methods").isTrue();
+
+        var test = new TestDefaultMethod();
+        manager = new SimpleSerialThreadManager(test);
+        manager.execute(2);
+        assertThat(test.value).isEqualTo(-1);
+        manager.execute(1);
+        assertThat(test.value).isEqualTo(12);
+    }
+
+    /**
+     * Does the strategy support interruptible default methods of interfaces?
+     */
+    protected boolean supportsDefaultMethods() {
+        return true;
     }
 
     /**
