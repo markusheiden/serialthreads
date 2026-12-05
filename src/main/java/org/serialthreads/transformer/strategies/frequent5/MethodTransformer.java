@@ -491,6 +491,7 @@ abstract class MethodTransformer extends AbstractMethodTransformer {
     protected InsnList captureContinuation() {
         var instructions = new InsnList();
         if (requiresOwner()) {
+            // TODO markus 2026-12-05: Does the "unchanged" optimization has any positive effect at all?
             // Frames are reused, so they often still contain the owner:
             // Avoid the store of the reference and its GC barrier.
             // if (frame.owner != this) frame.owner = this;
