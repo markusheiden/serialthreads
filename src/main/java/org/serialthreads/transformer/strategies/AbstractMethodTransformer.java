@@ -51,10 +51,12 @@ import static org.objectweb.asm.tree.AbstractInsnNode.METHOD_INSN;
 import static org.serialthreads.transformer.code.MethodCode.firstLocal;
 import static org.serialthreads.transformer.code.MethodCode.firstParam;
 import static org.serialthreads.transformer.code.MethodCode.isNotStatic;
+import static org.serialthreads.transformer.code.MethodCode.isLoad;
 import static org.serialthreads.transformer.code.MethodCode.isReturn;
 import static org.serialthreads.transformer.code.MethodCode.isRun;
 import static org.serialthreads.transformer.code.MethodCode.isSelfCall;
 import static org.serialthreads.transformer.code.MethodCode.isStatic;
+import static org.serialthreads.transformer.code.MethodCode.isStore;
 import static org.serialthreads.transformer.code.MethodCode.methodName;
 import static org.serialthreads.transformer.code.MethodCode.nextInstruction;
 import static org.serialthreads.transformer.code.MethodCode.returnInstructions;
@@ -165,12 +167,34 @@ public abstract class AbstractMethodTransformer {
                 tag(instruction, TAG_INTERRUPTIBLE);
                 if (classInfoCache.isInterrupt(methodCall)) {
                     tag(instruction, TAG_INTERRUPT);
-                } else if (isReturn(nextInstruction(methodCall))) {
+                } else if (isFollowedByReturn(methodCall)) {
                     // Tag (tail) method call.
                     tag(instruction, TAG_TAIL_CALL);
                 }
             }
         }
+    }
+
+    /**
+     * Is the return value of a method call returned as it is?
+     * Either the return directly follows the method call,
+     * or the return value is just stored into a local and loaded again for the return,
+     * e.g. {@code var result = call(); return result;}.
+     * The local is not needed in the latter case, because it cannot be read after the return.
+     *
+     * @param methodCall
+     *         Method call.
+     */
+    private static boolean isFollowedByReturn(MethodInsnNode methodCall) {
+        var next = nextInstruction(methodCall);
+        if (next instanceof VarInsnNode store && isStore(store)) {
+            if (!(nextInstruction(store) instanceof VarInsnNode load) || !isLoad(load) || load.var != store.var) {
+                return false;
+            }
+            next = nextInstruction(load);
+        }
+
+        return isReturn(next);
     }
 
     /**

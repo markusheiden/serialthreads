@@ -284,6 +284,7 @@ public abstract class TransformerIntegration_AbstractTest {
         assertThat(test.valuePassedOnObject).isEqualTo("a!!");
         assertThat(test.valueLevels).isEqualTo(281);
         assertThat(test.valueSuper).isEqualTo(1101);
+        assertThat(test.valueStoredTail).isEqualTo(27);
         assertThat(test.valueTail).isEqualTo(-1);
 
         manager.execute(1);

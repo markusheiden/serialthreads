@@ -12,10 +12,15 @@ public class TestDeepStack extends TestDeepStackBase implements IRunnable {
     /**
      * Number of interrupts until the run method finishes.
      */
-    public static final int INTERRUPTS = 12;
+    public static final int INTERRUPTS = 13;
 
     public int valueLevels = -1;
     public int valueSuper = -1;
+    /**
+     * Result of the tail calls, whose return values are stored into a local before the return.
+     */
+    public long valueStoredTail = -1;
+
     public int valueTail = -1;
 
     /**
@@ -37,6 +42,7 @@ public class TestDeepStack extends TestDeepStackBase implements IRunnable {
         valuePassedOnObject = passOnObject("a");
         valueLevels = level1(10);
         valueSuper = base(1);
+        valueStoredTail = storedTail(20) + storedTailLong(2);
         valueTail = tail(7);
         finished = true;
     }
@@ -135,5 +141,23 @@ public class TestDeepStack extends TestDeepStackBase implements IRunnable {
             interrupt();
         }
         return value + "!";
+    }
+
+    /**
+     * Tail call, whose return value is stored into a local before the return. The called method is interrupted.
+     */
+    @Interruptible
+    private int storedTail(int value) {
+        var result = leaf(value);
+        return result;
+    }
+
+    /**
+     * Tail call, whose return value is stored into a local before the return. The called method is not interrupted.
+     */
+    @Interruptible
+    private long storedTailLong(long value) {
+        var result = triple(value);
+        return result;
     }
 }
