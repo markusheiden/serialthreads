@@ -388,7 +388,7 @@ public abstract class AbstractMethodTransformer {
     }
 
     /**
-     * Does the method requir an owner?
+     * Does the method require an owner?
      */
     protected boolean requiresOwner() {
         // Static methods have no owner.
