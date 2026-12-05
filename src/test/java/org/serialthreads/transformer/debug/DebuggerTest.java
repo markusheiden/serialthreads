@@ -18,7 +18,7 @@ class DebuggerTest {
 
         var indexedInvokeDynamic = false;
         var expectedIndex = 0;
-        for (var line : output.split("\n")) {
+        for (var line : output.split("\n", 0)) {
             if (line.startsWith("Method ")) {
                 // Instruction indexes restart for each method.
                 expectedIndex = 0;
