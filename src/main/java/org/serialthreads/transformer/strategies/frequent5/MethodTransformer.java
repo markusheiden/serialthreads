@@ -364,15 +364,15 @@ abstract class MethodTransformer extends AbstractMethodTransformer {
     }
 
     /**
-     * Capture the owner and the handle of the copied method into the frame.
+     * Capture the owner and the continuation, which calls the copied method, into the frame.
      * These are needed by {@link Stack#resume()} to continue the method.
      */
     protected InsnList captureContinuation() {
         var instructions = new InsnList();
         // frame.owner = this;
         instructions.add(setOwner(localFrame));
-        // frame.handle = copy;
-        instructions.add(threadCode.setHandle(localFrame, new Handle(H_INVOKESTATIC, clazz.name, copyName, COPY_DESC, isInterface(clazz))));
+        // frame.continuation = Owner::copy;
+        instructions.add(threadCode.setContinuation(localFrame, new Handle(H_INVOKESTATIC, clazz.name, copyName, COPY_DESC, isInterface(clazz))));
         return instructions;
     }
 

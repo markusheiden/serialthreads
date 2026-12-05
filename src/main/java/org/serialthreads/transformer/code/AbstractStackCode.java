@@ -6,18 +6,23 @@ import org.objectweb.asm.tree.FieldInsnNode;
 import org.objectweb.asm.tree.FieldNode;
 import org.objectweb.asm.tree.InsnList;
 import org.objectweb.asm.tree.InsnNode;
+import org.objectweb.asm.tree.InvokeDynamicInsnNode;
 import org.objectweb.asm.tree.JumpInsnNode;
 import org.objectweb.asm.tree.LabelNode;
-import org.objectweb.asm.tree.LdcInsnNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.TypeInsnNode;
 import org.objectweb.asm.tree.VarInsnNode;
+import org.serialthreads.context.IContinuation;
 import org.serialthreads.context.SerialThread;
 import org.serialthreads.context.SerialThreadManager;
 import org.serialthreads.context.Stack;
 import org.serialthreads.context.StackFrame;
 
+import java.lang.invoke.CallSite;
+import java.lang.invoke.LambdaMetafactory;
 import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
 
 import static org.objectweb.asm.Opcodes.ACC_FINAL;
 import static org.objectweb.asm.Opcodes.ACC_PRIVATE;
@@ -28,6 +33,7 @@ import static org.objectweb.asm.Opcodes.ASTORE;
 import static org.objectweb.asm.Opcodes.CHECKCAST;
 import static org.objectweb.asm.Opcodes.DUP;
 import static org.objectweb.asm.Opcodes.GETFIELD;
+import static org.objectweb.asm.Opcodes.H_INVOKESTATIC;
 import static org.objectweb.asm.Opcodes.ICONST_0;
 import static org.objectweb.asm.Opcodes.ICONST_1;
 import static org.objectweb.asm.Opcodes.IFNONNULL;
@@ -37,13 +43,37 @@ import static org.objectweb.asm.Opcodes.INVOKEVIRTUAL;
 import static org.objectweb.asm.Opcodes.NEW;
 import static org.objectweb.asm.Opcodes.POP;
 import static org.objectweb.asm.Opcodes.PUTFIELD;
+import static org.objectweb.asm.Type.BOOLEAN_TYPE;
 import static org.serialthreads.transformer.code.IntValueCode.push;
 
 /**
  * Base code that is independent of stack frame storage algorithm.
  */
 public abstract class AbstractStackCode implements ThreadCode {
-    private static final String HANDLE_DESC = Type.getType(MethodHandle.class).getDescriptor();
+    private static final String CONTINUATION_DESC = Type.getType(IContinuation.class).getDescriptor();
+
+    /**
+     * Type of {@link IContinuation#resume(StackFrame)}.
+     */
+    private static final Type CONTINUATION_TYPE = Type.getMethodType(BOOLEAN_TYPE, Type.getType(StackFrame.class));
+
+    /**
+     * Bootstrap method for lambdas.
+     */
+    private static final Handle LAMBDA_METAFACTORY = new Handle(
+            H_INVOKESTATIC,
+            Type.getInternalName(LambdaMetafactory.class),
+            "metafactory",
+            Type.getMethodDescriptor(
+                    Type.getType(CallSite.class),
+                    Type.getType(MethodHandles.Lookup.class),
+                    Type.getType(String.class),
+                    Type.getType(MethodType.class),
+                    Type.getType(MethodType.class),
+                    Type.getType(MethodHandle.class),
+                    Type.getType(MethodType.class)),
+            false);
+
     private static final String OBJECT_DESC = Type.getType(Object.class).getDescriptor();
     private static final String MANAGER_NAME = Type.getType(SerialThreadManager.class).getInternalName();
     private static final String THREAD_DESC = Type.getType(SerialThread.class).getDescriptor();
@@ -274,12 +304,20 @@ public abstract class AbstractStackCode implements ThreadCode {
     //
 
     @Override
-    public InsnList setHandle(int localFrame, Handle handle) {
+    public InsnList setContinuation(int localFrame, Handle method) {
         var instructions = new InsnList();
-        // frame.handle = handle;
+        // frame.continuation = Owner::method;
         instructions.add(new VarInsnNode(ALOAD, localFrame));
-        instructions.add(new LdcInsnNode(handle));
-        instructions.add(new FieldInsnNode(PUTFIELD, FRAME_IMPL_NAME, "handle", HANDLE_DESC));
+        // The call site is linked once to a constant lambda, so this does not allocate.
+        // Other than a method handle, the lambda can be inlined by the JIT compiler at the call of the continuation.
+        instructions.add(new InvokeDynamicInsnNode(
+                "resume",
+                "()" + CONTINUATION_DESC,
+                LAMBDA_METAFACTORY,
+                CONTINUATION_TYPE,
+                method,
+                CONTINUATION_TYPE));
+        instructions.add(new FieldInsnNode(PUTFIELD, FRAME_IMPL_NAME, "continuation", CONTINUATION_DESC));
         return instructions;
     }
 

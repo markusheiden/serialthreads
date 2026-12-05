@@ -8,6 +8,7 @@ import org.objectweb.asm.tree.MethodNode;
 import org.objectweb.asm.tree.TypeInsnNode;
 import org.objectweb.asm.tree.VarInsnNode;
 import org.objectweb.asm.tree.analysis.AnalyzerException;
+import org.serialthreads.context.IContinuation;
 import org.serialthreads.context.Stack;
 import org.serialthreads.transformer.classcache.IClassInfoCache;
 import org.serialthreads.transformer.code.MethodNodeCopier;
@@ -32,7 +33,7 @@ import static org.serialthreads.transformer.code.MethodCode.methodName;
  * Method transformer for copied methods.
  * <p>
  * Copied methods continue the execution of a captured frame, they are called only by {@link Stack#resume()}.
- * To be callable by a single kind of method handle, all copied methods are static and get just their frame.
+ * To be callable as {@link IContinuation}, all copied methods are static and get just their frame.
  * The owner of the original method is restored from the frame.
  */
 class CopyMethodTransformer extends MethodTransformer {
@@ -102,7 +103,7 @@ class CopyMethodTransformer extends MethodTransformer {
 
     @Override
     protected InsnList captureContinuation() {
-        // The frame still contains the owner and the handle from the capture by the original method.
+        // The frame still contains the owner and the continuation from the capture by the original method.
         return new InsnList();
     }
 

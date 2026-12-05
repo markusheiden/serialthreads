@@ -252,15 +252,15 @@ public interface ThreadCode {
     //
 
     /**
-     * Set handle of the method continuing the frame as {@link StackFrame#handle}.
+     * Set the method continuing the frame as {@link StackFrame#continuation}.
      *
      * @param localFrame
      *         Number of local containing the current frame.
-     * @param handle
-     *         Handle of the method continuing the frame.
+     * @param method
+     *         Handle of the static method continuing the frame: {@code boolean (StackFrame)}.
      * @return Generated capture code.
      */
-    InsnList setHandle(int localFrame, Handle handle);
+    InsnList setContinuation(int localFrame, Handle method);
 
     /**
      * Set frame as the innermost captured frame: "frame.stack.frame = frame".

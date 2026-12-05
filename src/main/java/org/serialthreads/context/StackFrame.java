@@ -3,7 +3,6 @@ package org.serialthreads.context;
 import org.jspecify.annotations.Nullable;
 
 import java.io.Serializable;
-import java.lang.invoke.MethodHandle;
 import java.util.Arrays;
 
 /**
@@ -23,12 +22,12 @@ public final class StackFrame implements Serializable {
     public int method;
 
     /**
-     * Handle of the method which continues the execution of this frame: {@code boolean (StackFrame)}.
+     * Continues the execution of the method of this frame.
      * Set when capturing the frame, used only by transformers which resume frames lazily, see {@link Stack#resume()}.
      * Not serializable, so a deserialized thread cannot be resumed by these transformers.
      */
     @SuppressWarnings("NullAway.Init")
-    public MethodHandle handle;
+    public IContinuation continuation;
 
     // Size of frame.
     private int size;
@@ -212,7 +211,7 @@ public final class StackFrame implements Serializable {
     public void reset() {
         owner = null;
         method = -1;
-        // handle = null;
+        // continuation = null;
 
         stackObject0 = null;
         stackObject1 = null;

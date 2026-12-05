@@ -26,7 +26,8 @@ import static org.serialthreads.transformer.code.MethodCode.isRun;
  * the thread is fetched from the frame when needed.
  * The methods return, whether they have been interrupted, their return values are passed via the frame of the caller.
  * The call stack is restored lazily:
- * Each captured frame holds a handle of a static copy of its method, which gets the frame as its only parameter.
+ * Each captured frame holds a continuation (a lambda) calling a static copy of its method,
+ * which gets the frame as its only parameter.
  * To resume a thread just the method of the innermost captured frame is continued, see {@link Stack#resume()}.
  * Its callers stay captured, each of them is continued not until its callee exits.
  * <p>
@@ -73,7 +74,7 @@ public class FrequentInterruptsTransformer5 extends AbstractTransformer {
     }
 
     /**
-     * Check that the class file version supports method handle constants and private static methods.
+     * Check that the class file version supports invokedynamic (for lambdas) and private static methods.
      *
      * @param clazz
      *         Class to transform.

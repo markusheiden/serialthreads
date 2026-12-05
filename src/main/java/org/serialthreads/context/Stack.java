@@ -90,15 +90,13 @@ public final class Stack implements SerialThread {
      * Do NOT use, except for transformers!
      *
      * @return Whether the thread has been interrupted again.
-     * @throws Throwable
-     *         Exception thrown by a continued method.
      */
     // TODO markus 2026-12-05: Does this really belong here?
-    public boolean resume() throws Throwable {
+    public boolean resume() {
         var first = this.first;
         var frame = this.frame;
         while (frame != first) {
-            if ((boolean) frame.handle.invokeExact(frame)) {
+            if (frame.continuation.resume(frame)) {
                 // Interrupted again: All not yet continued frames are still captured.
                 return true;
             }
