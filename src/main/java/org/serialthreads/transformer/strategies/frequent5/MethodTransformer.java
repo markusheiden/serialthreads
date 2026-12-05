@@ -491,7 +491,8 @@ abstract class MethodTransformer extends AbstractMethodTransformer {
     protected InsnList captureContinuation() {
         var instructions = new InsnList();
         if (requiresOwner()) {
-            // Frames are reused, so they often still contain the owner: Avoid the store of the reference and its GC barrier.
+            // Frames are reused, so they often still contain the owner:
+            // Avoid the store of the reference and its GC barrier.
             // if (frame.owner != this) frame.owner = this;
             var unchanged = new LabelNode();
             instructions.add(threadCode.pushOwner(localFrame));
