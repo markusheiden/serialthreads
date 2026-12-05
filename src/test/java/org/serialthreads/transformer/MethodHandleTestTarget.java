@@ -36,10 +36,14 @@ class MethodHandleTestTarget {
         System.out.println("not overridden");
     }
 
+    // The signature has to match METHOD_TYPE.
+    @SuppressWarnings("UnusedVariable")
     private void privateTest(Stack stack, StackFrame frame) {
         System.out.println("private");
     }
 
+    // The signature has to match METHOD_TYPE.
+    @SuppressWarnings("UnusedVariable")
     private static void privateStaticTest(Stack stack, StackFrame frame) {
         System.out.println("private static");
     }

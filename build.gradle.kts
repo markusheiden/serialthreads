@@ -98,7 +98,6 @@ tasks.withType<JavaCompile>().configureEach {
             "TraditionalJavadocToMarkdown",
             "UngroupedOverloads",
             "UnusedMethod",
-            "UnusedVariable",
             "Var",
             "VarWithPrimitive",
             "WaitNotInLoop"
