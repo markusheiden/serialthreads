@@ -340,8 +340,7 @@ abstract class MethodTransformer extends AbstractMethodTransformer {
         // Capture frame and return early.
         instructions.add(captureFrame(methodCall, metaInfo, position));
         // This is the frame to resume at.
-        // frame.stack.frame = frame;
-        instructions.add(threadCode.setInnermostFrame(localFrame));
+        instructions.add(setInnermostFrame());
         // We are serializing.
         instructions.add(methodReturn(true));
 
@@ -360,6 +359,14 @@ abstract class MethodTransformer extends AbstractMethodTransformer {
         replace(methodCall, instructions);
 
         return restoreLabel;
+    }
+
+    /**
+     * Set the frame of the method as the frame to resume at, see {@link Stack#resume()}.
+     */
+    protected InsnList setInnermostFrame() {
+        // frame.stack.frame = frame;
+        return threadCode.setInnermostFrame(localFrame);
     }
 
     /**

@@ -15,12 +15,17 @@ import java.util.List;
 
 import static org.objectweb.asm.Opcodes.IFEQ;
 import static org.objectweb.asm.Opcodes.RETURN;
+import static org.serialthreads.transformer.strategies.MetaInfo.TAG_INTERRUPT;
 
 /**
  * Method transformer for run methods.
  * <p>
  * The run method resumes the innermost captured frame via {@link Stack#resume()}.
  * It continues itself not until all methods called by it have exited.
+ * <p>
+ * If the run method contains no interruptible method calls but interrupts, there are no other captured frames:
+ * The frame to resume at is always the frame of the run method, as initialized by the stack.
+ * So the run method neither resumes nor sets the frame to resume at, it just continues itself.
  */
 class RunMethodTransformer extends MethodTransformer {
     /**
@@ -69,6 +74,11 @@ class RunMethodTransformer extends MethodTransformer {
         return new InsnList();
     }
 
+    @Override
+    protected InsnList setInnermostFrame() {
+        return callsMethods() ? super.setInnermostFrame() : new InsnList();
+    }
+
     /**
      * Insert frame restoring code at the begin of the run() method.
      *
@@ -88,13 +98,15 @@ class RunMethodTransformer extends MethodTransformer {
         // frame = this.$$frame$$;
         instructions.add(threadCode.getRunFrame(clazz.name, localFrame));
 
-        // Continue the methods called by run, starting at the innermost captured frame.
-        // if (frame.stack.resume()) return;
-        var resumed = new LabelNode();
-        instructions.add(threadCode.pushResume(localFrame));
-        instructions.add(new JumpInsnNode(IFEQ, resumed));
-        instructions.add(new InsnNode(RETURN));
-        instructions.add(resumed);
+        if (callsMethods()) {
+            // Continue the methods called by run, starting at the innermost captured frame.
+            // if (frame.stack.resume()) return;
+            var resumed = new LabelNode();
+            instructions.add(threadCode.pushResume(localFrame));
+            instructions.add(new JumpInsnNode(IFEQ, resumed));
+            instructions.add(new InsnNode(RETURN));
+            instructions.add(resumed);
+        }
 
         // All methods called by run have exited -> continue run itself.
 
@@ -117,5 +129,14 @@ class RunMethodTransformer extends MethodTransformer {
         // Continue with normal code.
 
         method.instructions.insertBefore(method.instructions.getFirst(), instructions);
+    }
+
+    /**
+     * Does the run method call interruptible methods other than interrupts?
+     * These are the methods which have frames of their own.
+     */
+    private boolean callsMethods() {
+        return interruptibleMethodCalls.stream()
+                .anyMatch(methodCall -> !metaInfo(methodCall).tags.contains(TAG_INTERRUPT));
     }
 }

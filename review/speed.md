@@ -35,6 +35,10 @@ So `Stack.resume()` never loops, and the store of the innermost frame at the int
 `DisplayUnit.run()` has exactly this shape. The `run()` of the CIA has not been checked,
 its `waitForTick()` is in `AbstractCIA`.
 
+Status: Implemented, see `RunMethodTransformer.callsMethods()`.
+In jem the `run()` methods of `DisplayUnit` and `AbstractCIA` each lost their call of `Stack.resume()` and
+their store of the innermost frame. `CPU6510.run()` calls methods, so it keeps resuming.
+
 ### 2. Values derived from `this` on the operand stack (FREQUENT4 and 5)
 
 Of the 429 reference stack slots restored in the CPU classes:
@@ -147,14 +151,13 @@ As of 2026-12-06.
 
 | # | Strategy | Status |
 |---|----------|--------|
-| 1 | 5 | Open |
+| 1 | 5 | Implemented |
 | 2 | 4, 5 | Implemented, leftovers see below |
 | 3 | 5 | Open |
 | 4 | 4, 5 | Open. No sites are left in the CPU classes after fix 2, other classes have not been counted |
 | 5 | 3, 4 | Implemented |
 | 6 | 3, 4 | Implemented |
 
-- 1: The cheapest one to implement. `DisplayUnit.run()` has the required shape, the `run()` of the CIA has to be checked.
 - 3: Affects almost every CPU cycle.
 - 4: Without the clearing, frames keep stale references until they are overwritten or reset.
 
@@ -178,4 +181,6 @@ the default case of the restore code dispatcher and the leftovers.
   Fixes 5 and 6 have been tested with the same two tests (FREQUENT4).
 - The long-running tests of jem (`CiaTest`, `AsapTest`, `BclarkTest`, `ShxyTest` and others) end with timeouts.
   These occur without fix 2 too (7 timeouts without, 5 with fix 2), their cause is unknown.
+- Fix 1 has been tested with the groups cpu, vic, clock and none of jem (FREQUENT5):
+  5 of 254 tests ended with timeouts, `KDormannTest` and `BclarkTest` of these pass when run on their own.
 - The hint for `OPCODES[readBytePC()].execute()` in jem has not been verified by a dump.
