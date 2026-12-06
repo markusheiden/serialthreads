@@ -26,6 +26,14 @@ class OwnerCaptureTest {
     }
 
     /**
+     * The strategies whose methods store their owner into the frame of their caller at their start.
+     * FREQUENT5 stores the owner into the frame of the method itself when capturing, if it is still needed.
+     */
+    static Stream<IStrategy> strategiesStoringAtEntry() {
+        return Stream.of(Strategies.FREQUENT3, Strategies.FREQUENT4);
+    }
+
+    /**
      * A method without interruptible method calls never captures, so its caller never needs its owner.
      */
     @ParameterizedTest
@@ -41,6 +49,34 @@ class OwnerCaptureTest {
     @MethodSource("strategies")
     void testInterrupting(IStrategy strategy) throws Exception {
         assertThat(storesOwner(strategy, "interrupting")).isTrue();
+    }
+
+    /**
+     * A method without a frame, whose tail call is a self call, leaves storing the owner to the called method:
+     * It gets the same previous frame and has the same owner.
+     */
+    @ParameterizedTest
+    @MethodSource("strategies")
+    void testForwardingSelf(IStrategy strategy) throws Exception {
+        assertThat(storesOwner(strategy, "forwardingSelf")).isFalse();
+    }
+
+    /**
+     * A method without a frame, whose tail call is a static call, has to store the owner on its own.
+     */
+    @ParameterizedTest
+    @MethodSource("strategiesStoringAtEntry")
+    void testForwardingStatic(IStrategy strategy) throws Exception {
+        assertThat(storesOwner(strategy, "forwardingStatic")).isTrue();
+    }
+
+    /**
+     * A method, whose tail call is a call of another instance, has to store the owner on its own.
+     */
+    @ParameterizedTest
+    @MethodSource("strategiesStoringAtEntry")
+    void testForwardingOther(IStrategy strategy) throws Exception {
+        assertThat(storesOwner(strategy, "forwardingOther")).isTrue();
     }
 
     /**
@@ -75,6 +111,27 @@ class OwnerCaptureTest {
         void interrupting() {
             leaf();
             interrupt();
+        }
+
+        @Interruptible
+        void forwardingSelf() {
+            interrupting();
+        }
+
+        @Interruptible
+        void forwardingStatic() {
+            staticInterrupting(this);
+        }
+
+        @Interruptible
+        void forwardingOther(Worker other) {
+            other.interrupting();
+        }
+
+        @Interruptible
+        static void staticInterrupting(Worker worker) {
+            worker.interrupting();
+            worker.interrupt();
         }
 
         @Interrupt

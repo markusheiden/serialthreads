@@ -90,6 +90,10 @@ public final class MethodCode {
             // Static methods have no this, their local 0 is a normal local.
             return false;
         }
+        if (isThisAssigned(method)) {
+            // Local 0 does not reliably contain this.
+            return false;
+        }
         if (methodCall.getOpcode() == INVOKESTATIC) {
             // Static methods have no owner.
             return false;

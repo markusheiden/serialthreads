@@ -10,7 +10,6 @@ import org.serialthreads.transformer.classcache.IClassInfoCache;
 import static org.objectweb.asm.Opcodes.ALOAD;
 import static org.objectweb.asm.Opcodes.ASTORE;
 import static org.serialthreads.transformer.code.MethodCode.isAbstract;
-import static org.serialthreads.transformer.code.MethodCode.isNotStatic;
 
 /**
  * Method transformer for original methods.
@@ -64,12 +63,9 @@ class OriginalMethodTransformer extends MethodTransformer {
 
         var instructions = new InsnList();
 
-        if (isNotStatic(method) && !interruptibleMethodCalls.isEmpty()) {
-            // The caller needs the owner to call this method again when restoring.
-            // Methods without interruptible method calls never capture, so they are never restored.
-            // previousFrame.owner = this;
-            instructions.add(threadCode.setOwner(localPreviousFrame));
-        }
+        // The caller needs the owner to call this method again when restoring.
+        // if (requiresOwner()) previousFrame.owner = this;
+        instructions.add(setOwner(localPreviousFrame));
 
         if (needsFrame()) {
             // frame = previousFrame.next; // etc.

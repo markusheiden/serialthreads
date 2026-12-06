@@ -220,6 +220,12 @@ public abstract class TransformerIntegration_AbstractTest {
         assertThat(test.value).isEqualTo(-1);
         manager.execute(1);
         assertThat(test.value).isEqualTo(1);
+
+        // Tail calls of different instances: The frames have to be restored for the correct instance.
+        manager.execute(2);
+        assertThat(test.valueOwner).isEqualTo(-1);
+        manager.execute(1);
+        assertThat(test.valueOwner).isEqualTo(213);
     }
 
     /**

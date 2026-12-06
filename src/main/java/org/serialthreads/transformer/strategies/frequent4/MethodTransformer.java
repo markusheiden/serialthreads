@@ -378,6 +378,32 @@ abstract class MethodTransformer extends AbstractMethodTransformer {
     }
 
     /**
+     * {@inheritDoc}
+     * <p>
+     * Here: Does the method have to store its owner into the previous frame?
+     * The caller needs the owner to call this method again when restoring.
+     * <p>
+     * The owner is not required, if one of the following conditions applies:
+     * - The method is static (-> no owner).
+     * - The method has no interruptible method calls (-> never captures, so it is never restored).
+     * - The method needs no frame and its tail call is a self call:
+     * The called method gets the same previous frame and has the same owner,
+     * so it stores the owner on its own, if it is able to capture.
+     */
+    @Override
+    protected final boolean requiresOwner() {
+        if (!super.requiresOwner() || interruptibleMethodCalls.isEmpty()) {
+            return false;
+        }
+        if (needsFrame()) {
+            return true;
+        }
+
+        var methodCall = interruptibleMethodCalls.iterator().next();
+        return !isSelfCall(method, methodCall, metaInfo(methodCall));
+    }
+
+    /**
      * Check if the given instruction is a tail call.
      * Ignores run() methods, because they have a special return value handling.
      *

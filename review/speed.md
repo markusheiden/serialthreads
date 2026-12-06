@@ -91,6 +91,11 @@ A method without an own frame passes its previous frame to its tail call.
 If the tail call is a non-static self call, the called method stores the same owner into the same frame,
 so the store of the calling method is dead.
 
+Status: Implemented for FREQUENT3 and FREQUENT4, see `MethodTransformer.requiresOwner()` of both strategies.
+In the CPU classes of jem the stores of the owner dropped from 305 to 291 sites (FREQUENT4).
+The other strategies are not affected: FREQUENT and FREQUENT2 store the owner when capturing only,
+FREQUENT5 stores it into the frame of the method itself when capturing, if it is still needed.
+
 ### 6. Unused frame (FREQUENT4)
 
 `CPU6510.write()` has a single trailing interrupt and captures nothing, but `needsFrame()` is true anyway.
@@ -140,13 +145,13 @@ As of 2026-12-06.
 | 2 | 4, 5 | Implemented, leftovers see below |
 | 3 | 5 | Open |
 | 4 | 4, 5 | Open. No sites are left in the CPU classes after fix 2, other classes have not been counted |
-| 5 | 4 | Open |
+| 5 | 3, 4 | Implemented |
 | 6 | 4 | Open |
 
 - 1: The cheapest one to implement. `DisplayUnit.run()` has the required shape, the `run()` of the CIA has to be checked.
 - 3: Affects almost every CPU cycle.
 - 4: Without the clearing, frames keep stale references until they are overwritten or reset.
-- 5 and 6: Just for FREQUENT4, which is not the default strategy.
+- 6: Just for FREQUENT4, which is not the default strategy.
 
 Leftovers of fix 2:
 
@@ -165,8 +170,7 @@ the default case of the restore code dispatcher and the leftovers.
   `./gradlew c64Benchmark` in jem, with `-Dserialthreads.strategy=FREQUENT4` too.
 - The default tests of jem have been run with the first version of fix 2 only.
   With the final version (chains of final fields) just `CpuTest` and `KDormannTest` have been run, for both strategies.
+  Fix 5 has been tested with the same two tests (FREQUENT4).
 - The long-running tests of jem (`CiaTest`, `AsapTest`, `BclarkTest`, `ShxyTest` and others) end with timeouts.
   These occur without fix 2 too (7 timeouts without, 5 with fix 2), their cause is unknown.
-- It has not been checked, whether `-Dserialthreads.strategy=FREQUENT4` is passed to the tests of jem.
-  If not, FREQUENT4 has only been tested by the tests of serialthreads.
 - The hint for `OPCODES[readBytePC()].execute()` in jem has not been verified by a dump.
