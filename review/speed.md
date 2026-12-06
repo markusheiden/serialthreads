@@ -1,6 +1,6 @@
 # Speed review of the transformers
 
-Date: 2026-12-06, state of the code: commit `a57fd71`.
+Date: 2026-12-06, state of the code: commit `a57fd71` plus the conditional store of the continuation.
 
 Questions:
 
@@ -14,7 +14,8 @@ Fixed issues are not listed here anymore, see the history of this file for them.
 
 - No feature of FREQUENT4 and FREQUENT5 has a negative effect, except the clearing of references, which is a cost by
   design. The measured gain of each feature is listed under [Features](#features).
-- One removal of today costs performance: The unconditional store of the continuation in FREQUENT5.
+- The continuation is stored conditionally in FREQUENT5, the owner unconditionally:
+  Both have been measured, see [Conditional stores](#conditional-stores-of-the-owner-and-the-continuation-frequent5).
 - The transformed code of jem is close to its limit: None of the remaining ideas gains more than 0.1 % there.
   About 6 % of the instructions of a tick of jem are caused by the serial threads at all (estimate, see below).
 - About 200 lines of small features can be removed without a measurable loss of performance.
@@ -26,41 +27,14 @@ Ranked by impact. "Measured" means measured with a prototype in a copy of this p
 
 | # | What | Effect | Effort |
 |---|------|--------|--------|
-| 1 | Store the continuation conditionally again (FREQUENT5) | Measured: Stable call chains 4 to 16 % faster, jem unchanged | Small, revert of a part of `940fcf5` / `a57fd71` |
-| 2 | Small removals, see [Removable code](#removable-code) | About 200 lines, no measurable loss | Small each |
-| 3 | Speed of jem: Look outside of the transformers | Up to 8 % by the slow mode of the JIT compiler alone | Unknown |
+| 1 | Small removals, see [Removable code](#removable-code) | About 200 lines, no measurable loss | Small each |
+| 2 | Speed of jem: Look outside of the transformers | Up to 8 % by the slow mode of the JIT compiler alone | Unknown |
 
 ## Open issues
 
 ### Runtime of the transformed code
 
-#### 1. Conditional store of the continuation (FREQUENT5)
-
-Since `940fcf5` / `a57fd71` the owner and the continuation are stored unconditionally when capturing.
-The unconditional store of the owner is fine, the one of the continuation is not.
-
-Prototype on top of `a57fd71`: `if (frame.continuation != continuation) frame.continuation = continuation`,
-the owner stays unconditional. Cycles per tick with C2 and G1, compared to `a57fd71`:
-
-| Scenario | Conditional continuation |
-|----------|--------------------------|
-| Self recursive chain, depth 8 | -15 % |
-| Static chain, depth 8 | -16 % |
-| Chain across objects, same owner per depth | -7 % |
-| Chain of 8 distinct methods | -4 % (p = 0.06) |
-| Chain across objects, alternating owners per depth | -2 % |
-| CPU like interpreter | 0 % |
-| jem, idle / BASIC | not significant, +0.06 % instructions with C1 |
-
-- The condition helps, when the same method is captured again and again at the same depth of the stack.
-  jem does not do that: Its frames are shared by many methods (opcodes), so the condition mostly fails.
-- The byte code of jem grows by 7 % (5700 bytes, 13 bytes per site). No method crosses an inlining limit by that.
-- The unconditional owner should stay: Its conditional form was 8 % slower for alternating owners,
-  neutral otherwise, and it raised `CPU6510.branchIf` of jem to 356 bytes, so C2 did not inline it
-  ("hot method too big", the limit is 325 bytes).
-- Details of the measurements before the removal: [Conditional stores](#conditional-stores-of-the-owner-and-the-continuation-frequent5).
-
-#### 2. Clearing of references
+#### 1. Clearing of references
 
 After restoring a reference from a frame, its slot is set to null. The same applies to reference return values.
 This is a cost by design: -1 to -7 % for slots and -4 to -7 % for return values in scenarios which save references.
@@ -68,7 +42,7 @@ jem has no such sites in the transformed classes anymore.
 Without the clearing, frames keep references until they are overwritten or reset.
 So this is a decision about the retention of objects, not just about speed.
 
-#### 3. Evaluated without a gain
+#### 2. Evaluated without a gain
 
 - Interruptible methods which never interrupt: 10 methods of `CPU6510` (`load`, `nop`, `lax`, `anc`, `alr`, `arr`,
   `las`, `lxa`, `sax`, `xaa`, about 150 call sites) are annotated with `@Interruptible`, but contain no interrupt.
@@ -81,7 +55,7 @@ So this is a decision about the retention of objects, not just about speed.
 - Return values via the frame, the stores of `frame.method`, the `checkcast` of the owner in copied methods and
   the megamorphic call of `continuation.resume` (FREQUENT5): Inherent to the protocol.
 
-#### 4. Limit for jem
+#### 3. Limit for jem
 
 A tick of jem needs about 2600 instructions with C2. A `run()` with interrupts only needs about 13 instructions
 per tick (VIC and both CIAs), the CPU like interpreter about 130 including its own work.
@@ -124,6 +98,8 @@ Size only. Not started, the counts are from the CPU classes of jem before the la
   of FREQUENT5, and `swap` before storing the return value of trailing interrupts.
 - In original methods of FREQUENT5 each restore point stores the owner and the continuation.
   At runtime just one of them is executed per call, so this is size only.
+  The conditional store of the continuation needs 13 bytes more per site than the unconditional one
+  (5700 bytes or 7 % in jem). No method of jem crosses an inlining limit by that.
 
 ### Verification
 
@@ -197,27 +173,31 @@ Synthetic: Cycles per tick with C2.
 
 ### Conditional stores of the owner and the continuation (FREQUENT5)
 
-Measured before the removal of both conditions. Cycles per tick with G1, compared to the conditional stores.
-Positive values are slower. "Both removed" is the switch in the copy, "Commit `a57fd71`" is this project.
+State of the code: The continuation is stored only if it differs from the one in the frame,
+the owner is stored unconditionally. Cycles per tick with C2 and G1, negative values are faster.
 
-| Scenario | Both removed | Commit `a57fd71` |
-|----------|--------------|------------------|
-| Self recursive chain, depth 8 | +16 % | +13 % |
-| Static chain, depth 8 | +18 % | +18 % |
-| Chain of 8 distinct methods | +8 % | +8 % |
-| Chain across objects, alternating owners per depth | -7 % | -7 % |
-| Chain across objects, same owner per depth | +2 % (not significant) | 0 % |
-| CPU like interpreter | +2 % (not significant) | +2 % (not significant) |
-| jem, idle / BASIC | -0.7 % / -0.6 % (not significant) | -0.6 % / +0.6 % (not significant) |
+| Scenario | Current code compared to both unconditional (`a57fd71`) | Both conditional compared to both unconditional |
+|----------|------|------|
+| Self recursive chain, depth 8 | -9 to -15 % | -14 % |
+| Static chain, depth 8 | -16 % | -15 % |
+| Chain of 8 distinct methods | -4 to -5 % | -7 % |
+| Chain across objects, same owner per depth | -7 to +1 % (not significant in the last run) | -2 % (not significant) |
+| Chain across objects, alternating owners per depth | -2 % | +7 % |
+| CPU like interpreter | 0 to -2 % | -2 % (not significant) |
+| jem, idle / BASIC | not significant, +0.07 % instructions with C1 | not significant |
 
-- Other garbage collectors: The sign depends on the scenario more than on the collector.
-  ParallelGC: Self recursive chain +21 %, alternating owners -8 %, same owner -8 %.
+- The condition of the continuation helps, when the same method is captured again and again at the same depth
+  of the stack. jem does not do that: Its frames are shared by many methods (opcodes), so the condition mostly fails.
+- The owner stays unconditional: Its conditional form was 8 % slower for alternating owners and neutral otherwise.
+  In jem it raised `CPU6510.branchIf` to 356 bytes, so C2 did not inline it
+  ("hot method too big", the limit is 325 bytes).
+- The effect is not additive: In the self recursive chain each unconditional store on its own was neutral,
+  only both together cost 16 %. In the static chain, which has no owner, the unconditional store of the continuation
+  alone cost 16 %. The cause is unknown.
+- Other garbage collectors, both unconditional compared to both conditional: The sign depends on the scenario
+  more than on the collector. ParallelGC: Self recursive chain +21 %, alternating owners -8 %, same owner -8 %.
   ZGC: Self recursive chain +7 %, static chain +10 %, same owner -2 %.
-- The effect is not additive: In the self recursive chain each store on its own is neutral, only both together
-  cost 16 %. In the static chain, which has no owner, the store of the continuation alone costs 16 %.
-  The cause is unknown.
-- The owner alone: Its unconditional store is neutral for the self recursive chain and 8 % faster
-  for alternating owners.
+  The current code has been measured with G1 only.
 
 ### FREQUENT5 compared to FREQUENT4
 
@@ -242,8 +222,8 @@ These numbers stem from a run with several JVMs in parallel, so just the big dif
 
 ### Limits
 
-- The features have been measured before the commits `6d984d2` to `a57fd71`. Just the conditional stores,
-  the lazy frame and the prototypes have been measured with `a57fd71`.
+- The features have been measured before the commits `6d984d2` to `a57fd71`. Just the conditional stores and
+  the lazy frame have been measured with `a57fd71` or later.
 - The removals under [Removable code](#removable-code) have been evaluated by switches, byte code comparisons and
   usages. None of them has been carried out, so the tests of this project have not been run without that code.
 - The raw data, the switches and the synthetic scenarios are not part of this project.

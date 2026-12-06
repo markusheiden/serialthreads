@@ -7,6 +7,8 @@ import org.objectweb.asm.tree.FieldNode;
 import org.objectweb.asm.tree.InsnList;
 import org.objectweb.asm.tree.InsnNode;
 import org.objectweb.asm.tree.InvokeDynamicInsnNode;
+import org.objectweb.asm.tree.JumpInsnNode;
+import org.objectweb.asm.tree.LabelNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.TypeInsnNode;
 import org.objectweb.asm.tree.VarInsnNode;
@@ -31,13 +33,16 @@ import static org.objectweb.asm.Opcodes.ASTORE;
 import static org.objectweb.asm.Opcodes.CHECKCAST;
 import static org.objectweb.asm.Opcodes.DUP;
 import static org.objectweb.asm.Opcodes.GETFIELD;
+import static org.objectweb.asm.Opcodes.GOTO;
 import static org.objectweb.asm.Opcodes.H_INVOKESTATIC;
 import static org.objectweb.asm.Opcodes.ICONST_0;
 import static org.objectweb.asm.Opcodes.ICONST_1;
+import static org.objectweb.asm.Opcodes.IF_ACMPNE;
 import static org.objectweb.asm.Opcodes.INVOKESPECIAL;
 import static org.objectweb.asm.Opcodes.INVOKESTATIC;
 import static org.objectweb.asm.Opcodes.INVOKEVIRTUAL;
 import static org.objectweb.asm.Opcodes.NEW;
+import static org.objectweb.asm.Opcodes.POP;
 import static org.objectweb.asm.Opcodes.PUTFIELD;
 import static org.objectweb.asm.Opcodes.SWAP;
 import static org.objectweb.asm.Type.BOOLEAN_TYPE;
@@ -297,8 +302,10 @@ public abstract class AbstractStackCode implements ThreadCode {
     @Override
     public InsnList setContinuation(int localFrame, Handle method) {
         var instructions = new InsnList();
-        // frame.continuation = Owner::method;
-        instructions.add(new VarInsnNode(ALOAD, localFrame));
+        var changed = new LabelNode();
+        var done = new LabelNode();
+
+        // continuation = Owner::method;
         // The call site is linked once to a constant lambda, so this does not allocate.
         // Other than a method handle, the lambda can be inlined by the JIT compiler at the call of the continuation.
         instructions.add(new InvokeDynamicInsnNode(
@@ -308,7 +315,21 @@ public abstract class AbstractStackCode implements ThreadCode {
                 CONTINUATION_TYPE,
                 method,
                 CONTINUATION_TYPE));
+        // if (frame.continuation != continuation) "GOTO" changed.
+        instructions.add(new InsnNode(DUP));
+        instructions.add(new VarInsnNode(ALOAD, localFrame));
+        instructions.add(new FieldInsnNode(GETFIELD, FRAME_IMPL_NAME, "continuation", CONTINUATION_DESC));
+        instructions.add(new JumpInsnNode(IF_ACMPNE, changed));
+        // Unchanged: Avoid the store of the reference.
+        instructions.add(new InsnNode(POP));
+        instructions.add(new JumpInsnNode(GOTO, done));
+        // frame.continuation = continuation;
+        instructions.add(changed);
+        instructions.add(new VarInsnNode(ALOAD, localFrame));
+        instructions.add(new InsnNode(SWAP));
         instructions.add(new FieldInsnNode(PUTFIELD, FRAME_IMPL_NAME, "continuation", CONTINUATION_DESC));
+        instructions.add(done);
+
         return instructions;
     }
 
