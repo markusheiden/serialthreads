@@ -27,7 +27,11 @@ public class InterruptibleProcessor extends AbstractProcessor {
     public boolean process(Set<? extends TypeElement> annotations, RoundEnvironment roundEnv) {
         var scanner = new Scanner();
         for (var root : roundEnv.getRootElements()) {
-            root.accept(scanner, null);
+            // Packages (package-info.java) are skipped, because their types are root elements on their own.
+            // Otherwise each type of such a package would be checked twice.
+            if (root instanceof TypeElement) {
+                root.accept(scanner, null);
+            }
         }
 
         // Most annotations are not ours, so we do not claim them.
