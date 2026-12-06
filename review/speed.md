@@ -173,13 +173,18 @@ As of 2026-12-06.
 
 Leftovers of fix 2:
 
-- Constructors are not marked by `ExtendedAnalyzer.init()`, so they still save `this` and its final fields.
+- Constructors are not marked by `ExtendedAnalyzer.init()`. This is no issue:
+  Constructors are never transformed and may not call interruptible methods (see `AbstractTransformer.transform`),
+  so they never capture anything.
 - The owner is stored at more sites in FREQUENT5 now (426 instead of 151).
-  So the TODO in `MethodTransformer.captureContinuation` about the conditional store of the owner got more relevant.
+  Resolved: The owner is stored unconditionally now, see `MethodTransformer.captureContinuation`.
+  This has not been benchmarked again, it relies on the benchmark of the conditional form mentioned
+  under byte code shortening. The continuation is still stored conditionally.
 
 ### Byte code shortening
 
-Nothing has been started: Unconditional stores of `owner` and `continuation`, `goto` to the next instruction,
+The owner is stored unconditionally in FREQUENT5 now.
+Not started: Unconditional store of `continuation`, `goto` to the next instruction,
 the default case of the restore code dispatcher and the leftovers.
 
 ### Verification

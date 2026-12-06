@@ -33,7 +33,6 @@ import static org.objectweb.asm.Opcodes.H_INVOKESTATIC;
 import static org.objectweb.asm.Opcodes.ICONST_0;
 import static org.objectweb.asm.Opcodes.ICONST_1;
 import static org.objectweb.asm.Opcodes.IFEQ;
-import static org.objectweb.asm.Opcodes.IF_ACMPEQ;
 import static org.objectweb.asm.Opcodes.IRETURN;
 import static org.objectweb.asm.Opcodes.RETURN;
 import static org.objectweb.asm.Opcodes.SIPUSH;
@@ -539,16 +538,10 @@ abstract class MethodTransformer extends AbstractMethodTransformer {
     protected InsnList captureContinuation(MetaInfo metaInfo) {
         var instructions = new InsnList();
         if (needsOwner(metaInfo)) {
-            // TODO markus 2026-12-05: Does the "unchanged" optimization has any positive effect at all?
-            // Frames are reused, so they often still contain the owner:
-            // Avoid the store of the reference and its GC barrier.
-            // if (frame.owner != this) frame.owner = this;
-            var unchanged = new LabelNode();
-            instructions.add(threadCode.pushOwner(localFrame));
-            instructions.add(new VarInsnNode(ALOAD, 0));
-            instructions.add(new JumpInsnNode(IF_ACMPEQ, unchanged));
+            // The owner is stored unconditionally:
+            // Frames are shared by all methods called at the same depth, so they mostly contain another owner.
+            // frame.owner = this;
             instructions.add(setOwner(localFrame));
-            instructions.add(unchanged);
         }
         // if (frame.continuation != Owner::copy) frame.continuation = Owner::copy;
         var handle = new Handle(H_INVOKESTATIC, clazz.name, copyName, COPY_DESC, isInterface(clazz));
