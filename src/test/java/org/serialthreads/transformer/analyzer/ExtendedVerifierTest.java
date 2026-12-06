@@ -96,6 +96,7 @@ class ExtendedVerifierTest {
     void testFromThis() throws Exception {
         var testType = Type.getType(TestSubFields.class);
         var testName = testType.getInternalName();
+        var otherType = Type.getType(TestFields.class);
         var verifier = new ExtendedVerifier(
                 new ClassInfoCacheASM(getClass().getClassLoader()),
                 testType, Type.getType(TestFields.class), List.of(), false);
@@ -106,19 +107,31 @@ class ExtendedVerifierTest {
         var finalField = new FieldInsnNode(GETFIELD, testName, "finalField", "I");
         var fromFinalField = valueOf(verifier.unaryOperation(finalField, thisValue));
         assertThat(fromFinalField.isFromThis()).isTrue();
-        assertThat(fromFinalField.getThisField()).isEqualTo(new FinalField(testName, "finalField", "I"));
+        assertThat(fromFinalField.getThisFields()).containsExactly(new FinalField(testName, "finalField", "I"));
         var inheritedFinalField = new FieldInsnNode(GETFIELD, testName, "inheritedFinalField", "I");
-        assertThat(valueOf(verifier.unaryOperation(inheritedFinalField, thisValue)).getThisField())
-                .isEqualTo(new FinalField(testName, "inheritedFinalField", "I"));
+        assertThat(valueOf(verifier.unaryOperation(inheritedFinalField, thisValue)).getThisFields())
+                .containsExactly(new FinalField(testName, "inheritedFinalField", "I"));
         var field = new FieldInsnNode(GETFIELD, testName, "field", "I");
         assertThat(valueOf(verifier.unaryOperation(field, thisValue)).isFromThis()).isFalse();
         assertThat(valueOf(verifier.unaryOperation(finalField, value(testType))).isFromThis()).isFalse();
 
+        // Final fields of values from "this" are marked too, they form a chain.
+        var finalOther = new FieldInsnNode(GETFIELD, testName, "finalOther", otherType.getDescriptor());
+        var fromFinalOther = valueOf(verifier.unaryOperation(finalOther, thisValue));
+        var otherFinalField = new FieldInsnNode(GETFIELD, otherType.getInternalName(), "inheritedFinalField", "I");
+        assertThat(valueOf(verifier.unaryOperation(otherFinalField, fromFinalOther)).getThisFields()).containsExactly(
+                new FinalField(testName, "finalOther", otherType.getDescriptor()),
+                new FinalField(otherType.getInternalName(), "inheritedFinalField", "I"));
+        var other = new FieldInsnNode(GETFIELD, testName, "other", otherType.getDescriptor());
+        var fromOther = valueOf(verifier.unaryOperation(other, thisValue));
+        assertThat(valueOf(verifier.unaryOperation(otherFinalField, fromOther)).isFromThis()).isFalse();
+
         // The mark survives a merge, if both values have the same origin.
         assertThat(valueOf(verifier.merge(thisValue, thisValue.addLocal(0))).isFromThis()).isTrue();
         assertThat(valueOf(verifier.merge(thisValue, value(testType))).isFromThis()).isFalse();
-        assertThat(valueOf(verifier.merge(fromFinalField, fromFinalField.addLocal(1))).getThisField())
-                .isEqualTo(new FinalField(testName, "finalField", "I"));
+        assertThat(valueOf(verifier.merge(fromFinalField, fromFinalField.addLocal(1))).getThisFields())
+                .containsExactly(new FinalField(testName, "finalField", "I"));
+        assertThat(valueOf(verifier.merge(fromFinalOther, thisValue)).isFromThis()).isFalse();
         assertThat(valueOf(verifier.merge(fromFinalField, value(INT_TYPE))).isFromThis()).isFalse();
     }
 
@@ -146,6 +159,8 @@ class ExtendedVerifierTest {
     @SuppressWarnings("unused")
     static class TestSubFields extends TestFields {
         final int finalField = 2;
+        final TestFields finalOther = new TestFields();
+        TestFields other = new TestFields();
         int field = 3;
     }
 }

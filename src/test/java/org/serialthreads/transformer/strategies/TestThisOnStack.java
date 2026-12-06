@@ -6,24 +6,26 @@ import org.serialthreads.context.IRunnable;
 
 /**
  * Test object for values on the stack which stem from "this":
- * "this" itself and values loaded from final fields of "this".
+ * "this" itself and values loaded from "this" via final fields.
  * These values are not saved when capturing a frame, but loaded again from "this" when restoring it.
  */
 public class TestThisOnStack implements IRunnable {
     /**
      * Number of interrupts until the run method finishes.
      */
-    public static final int INTERRUPTS = 11;
+    public static final int INTERRUPTS = 13;
 
     private final Helper first = new Helper(10);
     private final Helper second = new Helper(200);
     private final Inner innerA = new Inner(1000);
     private final Inner innerB = new Inner(2000);
+    private final State state = new State();
 
     public int valueThis = -1;
     public int valueField = -1;
     public int valueAlias = -1;
     public int valueInner = -1;
+    public int valueChain = -1;
     public boolean finished;
 
     @Override
@@ -33,6 +35,8 @@ public class TestThisOnStack implements IRunnable {
         valueField = fieldOnStack(2);
         valueAlias = alias(3);
         valueInner = innerA.compute(1) + innerB.plain(2);
+        innerA.chain(4);
+        valueChain = state.value;
         finished = true;
     }
 
@@ -108,6 +112,13 @@ public class TestThisOnStack implements IRunnable {
     }
 
     /**
+     * State which is modified via a chain of final fields.
+     */
+    private static final class State {
+        int value = -1;
+    }
+
+    /**
      * Inner class, which holds its outer instance in a final field.
      * Its instances share their frames, so each frame has to be restored for the correct instance.
      */
@@ -132,6 +143,14 @@ public class TestThisOnStack implements IRunnable {
         @Interruptible
         int plain(int value) {
             return add(value(value), value(value + 1));
+        }
+
+        /**
+         * A final field of the outer instance is on the stack while being interrupted.
+         */
+        @Interruptible
+        void chain(int value) {
+            state.value = value(value) + value(value + 1);
         }
     }
 }

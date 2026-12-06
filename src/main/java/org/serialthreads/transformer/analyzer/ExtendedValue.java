@@ -4,7 +4,9 @@ import org.jspecify.annotations.Nullable;
 import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.analysis.BasicValue;
 
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.SortedSet;
@@ -18,7 +20,7 @@ import static java.util.Objects.hash;
  * Extended value.
  * A basic value which - besides the type - can additionally hold,
  * whether the value is constant, which locals hold the value too and
- * whether the value is "this" or has been loaded from a final field of "this".
+ * whether the value is "this" or has been loaded from "this" via a chain of final fields.
  */
 public final class ExtendedValue extends BasicValue {
     /**
@@ -42,15 +44,16 @@ public final class ExtendedValue extends BasicValue {
     private final SortedSet<Integer> locals;
 
     /**
-     * Is the value "this" or has it been loaded from a final field of "this"?
+     * Is the value "this" or has it been loaded from "this" via a chain of final fields?
      * These values cannot change, so they can be loaded again instead of being saved.
      */
     private final boolean fromThis;
 
     /**
-     * The final field of "this" the value has been loaded from, null otherwise.
+     * The chain of final fields the value has been loaded from "this" with, e.g. this.outer.state.
+     * Empty for "this" itself and for values which are not from "this".
      */
-    private final @Nullable FinalField thisField;
+    private final List<FinalField> thisFields;
 
     /**
      * Factory method for a value which is currently not held in a local.
@@ -59,7 +62,7 @@ public final class ExtendedValue extends BasicValue {
      *         Type of value.
      */
     public static ExtendedValue value(Type type) {
-        return new ExtendedValue(type, NOT_CONSTANT, Set.of(), false, null);
+        return new ExtendedValue(type, NOT_CONSTANT, Set.of());
     }
 
     /**
@@ -73,7 +76,7 @@ public final class ExtendedValue extends BasicValue {
     public static ExtendedValue valueInLocal(Type type, int local) {
         requireThat(local, "local").isNotNegative();
 
-        return new ExtendedValue(type, NOT_CONSTANT, Set.of(local), false, null);
+        return new ExtendedValue(type, NOT_CONSTANT, Set.of(local));
     }
 
     /**
@@ -85,7 +88,7 @@ public final class ExtendedValue extends BasicValue {
      *         Number of locals.
      */
     public static ExtendedValue valueInLocals(Type type, Set<Integer> locals) {
-        return new ExtendedValue(type, NOT_CONSTANT, locals, false, null);
+        return new ExtendedValue(type, NOT_CONSTANT, locals);
     }
 
     /**
@@ -97,7 +100,7 @@ public final class ExtendedValue extends BasicValue {
      *         Constant value.
      */
     public static ExtendedValue constantValue(Type type, @Nullable Object constant) {
-        return new ExtendedValue(type, constant, Set.of(), false, null);
+        return new ExtendedValue(type, constant, Set.of());
     }
 
     /**
@@ -111,7 +114,7 @@ public final class ExtendedValue extends BasicValue {
      *         Number of locals.
      */
     public static ExtendedValue constantInLocals(Type type, @Nullable Object constant, Set<Integer> locals) {
-        return new ExtendedValue(type, constant, locals, false, null);
+        return new ExtendedValue(type, constant, locals);
     }
 
     /**
@@ -121,19 +124,22 @@ public final class ExtendedValue extends BasicValue {
      *         Type of "this".
      */
     public static ExtendedValue thisValue(Type type) {
-        return new ExtendedValue(type, NOT_CONSTANT, Set.of(), true, null);
+        return new ExtendedValue(type, NOT_CONSTANT, Set.of(), true, List.of());
     }
 
     /**
-     * Factory method for a value which has been loaded from a final field of "this".
+     * Constructor for values which are held in a local too.
      *
      * @param type
      *         Type of value.
-     * @param field
-     *         Final field of "this".
+     * @param constant
+     *         Constant value this value represents.
+     * @param locals
+     *         Number of locals.
      */
-    public static ExtendedValue fieldOfThis(Type type, FinalField field) {
-        return new ExtendedValue(type, NOT_CONSTANT, Set.of(), true, field);
+    private ExtendedValue(
+            Type type, @Nullable Object constant, Set<Integer> locals) {
+        this(type, constant, locals, false, List.of());
     }
 
     /**
@@ -146,19 +152,19 @@ public final class ExtendedValue extends BasicValue {
      * @param locals
      *         Number of locals.
      * @param fromThis
-     *         Is the value "this" or has it been loaded from a final field of "this"?
-     * @param thisField
-     *         The final field of "this" the value has been loaded from, if any.
+     *         Is the value "this" or has it been loaded from "this" via a chain of final fields?
+     * @param thisFields
+     *         The chain of final fields the value has been loaded from "this" with, if any.
      */
     private ExtendedValue(
             Type type, @Nullable Object constant, Set<Integer> locals,
-            boolean fromThis, @Nullable FinalField thisField) {
+            boolean fromThis, List<FinalField> thisFields) {
         super(type);
 
         this.constant = constant;
         this.locals = unmodifiableSortedSet(new TreeSet<>(locals));
         this.fromThis = fromThis;
-        this.thisField = thisField;
+        this.thisFields = List.copyOf(thisFields);
     }
 
     /**
@@ -200,7 +206,7 @@ public final class ExtendedValue extends BasicValue {
 
         var modifiedLocals = new HashSet<>(locals);
         modifiedLocals.add(local);
-        return new ExtendedValue(getType(), constant, modifiedLocals, fromThis, thisField);
+        return new ExtendedValue(getType(), constant, modifiedLocals, fromThis, thisFields);
     }
 
     /**
@@ -218,11 +224,11 @@ public final class ExtendedValue extends BasicValue {
 
         var modifiedLocals = new HashSet<>(locals);
         modifiedLocals.remove(modifiedLocal);
-        return new ExtendedValue(getType(), constant, modifiedLocals, fromThis, thisField);
+        return new ExtendedValue(getType(), constant, modifiedLocals, fromThis, thisFields);
     }
 
     /**
-     * Is the value "this" or has it been loaded from a final field of "this"?
+     * Is the value "this" or has it been loaded from "this" via a chain of final fields?
      * If so, the value can be loaded again from "this" instead of being saved.
      */
     public boolean isFromThis() {
@@ -230,18 +236,28 @@ public final class ExtendedValue extends BasicValue {
     }
 
     /**
-     * Is the value "this" itself?
+     * The chain of final fields the value has been loaded from "this" with, e.g. this.outer.state.
+     * Empty, if the value is "this" itself or {@link #isFromThis() not from "this"} at all.
      */
-    public boolean isThis() {
-        return fromThis && thisField == null;
+    public List<FinalField> getThisFields() {
+        return thisFields;
     }
 
     /**
-     * The final field of "this" the value has been loaded from.
-     * {@code null}, if the value is "this" itself or {@link #isFromThis() not from "this"} at all.
+     * The value which is loaded from a final field of this value.
+     * This value has to be {@link #isFromThis() from "this"}.
+     *
+     * @param type
+     *         Type of the loaded value.
+     * @param field
+     *         Final field of this value.
      */
-    public @Nullable FinalField getThisField() {
-        return thisField;
+    public ExtendedValue finalField(Type type, FinalField field) {
+        requireThat(fromThis, "fromThis").isTrue();
+
+        var fields = new ArrayList<>(thisFields);
+        fields.add(field);
+        return new ExtendedValue(type, NOT_CONSTANT, Set.of(), true, fields);
     }
 
     /**
@@ -257,14 +273,14 @@ public final class ExtendedValue extends BasicValue {
         var mergedConstant = Objects.equals(constant, other.constant) ? constant : NOT_CONSTANT;
         var mergedLocals = new HashSet<>(locals);
         mergedLocals.retainAll(other.locals);
-        var sameOrigin = fromThis == other.fromThis && Objects.equals(thisField, other.thisField);
+        var sameOrigin = fromThis == other.fromThis && thisFields.equals(other.thisFields);
 
         return new ExtendedValue(
                 type,
                 mergedConstant,
                 mergedLocals,
                 sameOrigin && fromThis,
-                sameOrigin ? thisField : null);
+                sameOrigin ? thisFields : List.of());
     }
 
     /**
@@ -282,11 +298,11 @@ public final class ExtendedValue extends BasicValue {
                Objects.equals(constant, other.constant) &&
                locals.equals(other.locals) &&
                fromThis == other.fromThis &&
-               Objects.equals(thisField, other.thisField);
+               thisFields.equals(other.thisFields);
     }
 
     @Override
     public int hashCode() {
-        return hash(getType(), constant, locals, fromThis, thisField);
+        return hash(getType(), constant, locals, fromThis, thisFields);
     }
 }

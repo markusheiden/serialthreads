@@ -60,12 +60,11 @@ Fix:
 - Let the analyzer mark values loaded from final fields of `this` (like it marks constants),
   and reload them when restoring instead of saving them.
 
-Status: Implemented for `this` and for final fields of `this` (declared or inherited), see
-`ExtendedValue.isFromThis()`, `ExtendedVerifier` and `CompactingStackCode`.
-In the CPU classes of jem the stores of reference stack slots (captures and clearings) dropped from 1021 to 166 sites
-for both strategies. In FREQUENT5 the stores of the owner rose from 151 to 398 sites in return.
-The remaining 62 restored slots are `this$0.state`: The class info cache knows the final fields of all classes
-(`IClassInfoCache.isFinalField`), but `ExtendedValue` tracks a single field of `this` only, not a chain of fields.
+Status: Implemented for `this` and for values loaded from `this` via a chain of final fields (declared or inherited,
+of any class), e.g. `this$0.state`. See `ExtendedValue.isFromThis()`, `ExtendedVerifier`, `CompactingStackCode`
+and `IClassInfoCache.isFinalField`.
+In the CPU classes of jem the stores of reference stack slots (captures and clearings) dropped from 1021 sites
+to none for both strategies. In FREQUENT5 the stores of the owner rose from 151 to 426 sites in return.
 
 Effect per strategy:
 
@@ -128,3 +127,46 @@ This has not been verified by a dump.
   Inherent to the protocol or already tested without gain.
 - The megamorphic call of `continuation.resume` in FREQUENT5:
   Probably the bigger fixed cost per tick, but a question of the design, not of stores.
+
+## Open issues
+
+As of 2026-12-06.
+
+### Store eliminations
+
+| # | Strategy | Status |
+|---|----------|--------|
+| 1 | 5 | Open |
+| 2 | 4, 5 | Implemented, leftovers see below |
+| 3 | 5 | Open |
+| 4 | 4, 5 | Open. No sites are left in the CPU classes after fix 2, other classes have not been counted |
+| 5 | 4 | Open |
+| 6 | 4 | Open |
+
+- 1: The cheapest one to implement. `DisplayUnit.run()` has the required shape, the `run()` of the CIA has to be checked.
+- 3: Affects almost every CPU cycle.
+- 4: Without the clearing, frames keep stale references until they are overwritten or reset.
+- 5 and 6: Just for FREQUENT4, which is not the default strategy.
+
+Leftovers of fix 2:
+
+- Constructors are not marked by `ExtendedAnalyzer.init()`, so they still save `this` and its final fields.
+- The owner is stored at more sites in FREQUENT5 now (426 instead of 151).
+  So the TODO in `MethodTransformer.captureContinuation` about the conditional store of the owner got more relevant.
+
+### Byte code shortening
+
+Nothing has been started: Unconditional stores of `owner` and `continuation`, `goto` to the next instruction,
+the default case of the restore code dispatcher and the leftovers.
+
+### Verification
+
+- No benchmark has been run after fix 2, so its effect on the runtime is unknown:
+  `./gradlew c64Benchmark` in jem, with `-Dserialthreads.strategy=FREQUENT4` too.
+- The default tests of jem have been run with the first version of fix 2 only.
+  With the final version (chains of final fields) just `CpuTest` and `KDormannTest` have been run, for both strategies.
+- The long-running tests of jem (`CiaTest`, `AsapTest`, `BclarkTest`, `ShxyTest` and others) end with timeouts.
+  These occur without fix 2 too (7 timeouts without, 5 with fix 2), their cause is unknown.
+- It has not been checked, whether `-Dserialthreads.strategy=FREQUENT4` is passed to the tests of jem.
+  If not, FREQUENT4 has only been tested by the tests of serialthreads.
+- The hint for `OPCODES[readBytePC()].execute()` in jem has not been verified by a dump.

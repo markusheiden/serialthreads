@@ -198,7 +198,7 @@ public class CompactingStackCode extends AbstractStackCode {
     }
 
     /**
-     * Load a value again, which is "this" or has been loaded from a final field of "this".
+     * Load a value again, which is "this" or has been loaded from "this" via a chain of final fields.
      *
      * @param value
      *         Value.
@@ -206,8 +206,7 @@ public class CompactingStackCode extends AbstractStackCode {
     private InsnList loadFromThis(ExtendedValue value) {
         var instructions = new InsnList();
         instructions.add(new VarInsnNode(ALOAD, 0));
-        var field = value.getThisField();
-        if (field != null) {
+        for (var field : value.getThisFields()) {
             instructions.add(new FieldInsnNode(GETFIELD, field.owner(), field.name(), field.desc()));
         }
         return instructions;

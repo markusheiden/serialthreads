@@ -5,6 +5,7 @@ import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.Handle;
 import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.FieldInsnNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
 import org.serialthreads.transformer.MissingClassException;
@@ -183,8 +184,8 @@ public abstract class AbstractClassInfoCache implements IClassInfoCache {
     }
 
     @Override
-    public boolean isFinalField(String owner, String name, String desc) {
-        return getClassInfo(owner).isFinalField(name + desc);
+    public boolean isFinalField(FieldInsnNode field) {
+        return getClassInfo(field.owner).isFinalField(field.name + field.desc);
     }
 
     @Override

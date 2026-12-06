@@ -4,6 +4,7 @@ import org.jspecify.annotations.Nullable;
 import org.objectweb.asm.Handle;
 import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.FieldInsnNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
 
@@ -52,14 +53,10 @@ public interface IClassInfoCache {
      * Such a field does not change anymore after the construction of its owner.
      * Inherited fields are found too.
      *
-     * @param owner
-     *         Internal name of the class used to access the field.
-     * @param name
-     *         Name of field.
-     * @param desc
-     *         Descriptor of field.
+     * @param field
+     *         Field access.
      */
-    boolean isFinalField(String owner, String name, String desc);
+    boolean isFinalField(FieldInsnNode field);
 
     /**
      * Check if the method is an executor.

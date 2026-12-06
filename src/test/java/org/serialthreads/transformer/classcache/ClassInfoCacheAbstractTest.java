@@ -3,6 +3,7 @@ package org.serialthreads.transformer.classcache;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.objectweb.asm.Type;
+import org.objectweb.asm.tree.FieldInsnNode;
 import org.serialthreads.Interruptible;
 import org.serialthreads.transformer.NotTransformableException;
 
@@ -11,6 +12,7 @@ import java.util.SortedMap;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.objectweb.asm.Opcodes.GETFIELD;
 
 /**
  * Test for ClassInfoCache.
@@ -76,17 +78,24 @@ abstract class ClassInfoCacheAbstractTest {
      */
     @Test
     void testIsFinalField() {
-        assertThat(cache.isFinalField(name(Base.class), "finalField", "I")).isTrue();
-        assertThat(cache.isFinalField(name(Base.class), "privateFinalField", "I")).isTrue();
-        assertThat(cache.isFinalField(name(Base.class), "hiddenFinalField", "I")).isTrue();
-        assertThat(cache.isFinalField(name(Base.class), "field", "I")).isFalse();
-        assertThat(cache.isFinalField(name(Base.class), "STATIC_FINAL_FIELD", "I")).isFalse();
-        assertThat(cache.isFinalField(name(Base.class), "unknownField", "I")).isFalse();
+        assertThat(cache.isFinalField(field(Base.class, "finalField"))).isTrue();
+        assertThat(cache.isFinalField(field(Base.class, "privateFinalField"))).isTrue();
+        assertThat(cache.isFinalField(field(Base.class, "hiddenFinalField"))).isTrue();
+        assertThat(cache.isFinalField(field(Base.class, "field"))).isFalse();
+        assertThat(cache.isFinalField(field(Base.class, "STATIC_FINAL_FIELD"))).isFalse();
+        assertThat(cache.isFinalField(field(Base.class, "unknownField"))).isFalse();
 
-        assertThat(cache.isFinalField(name(Sub.class), "finalField", "I")).isTrue();
-        assertThat(cache.isFinalField(name(Sub.class), "privateFinalField", "I")).isFalse();
-        assertThat(cache.isFinalField(name(Sub.class), "hiddenFinalField", "I")).isFalse();
-        assertThat(cache.isFinalField(name(Sub.class), "field", "I")).isFalse();
+        assertThat(cache.isFinalField(field(Sub.class, "finalField"))).isTrue();
+        assertThat(cache.isFinalField(field(Sub.class, "privateFinalField"))).isFalse();
+        assertThat(cache.isFinalField(field(Sub.class, "hiddenFinalField"))).isFalse();
+        assertThat(cache.isFinalField(field(Sub.class, "field"))).isFalse();
+    }
+
+    /**
+     * Access to an int field.
+     */
+    private static FieldInsnNode field(Class<?> owner, String name) {
+        return new FieldInsnNode(GETFIELD, name(owner), name, "I");
     }
 
     private static String name(Class<?> clazz) {

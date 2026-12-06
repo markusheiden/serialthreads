@@ -13,7 +13,6 @@ import java.util.List;
 
 import static com.github.cowwoc.requirements10.java.DefaultJavaValidators.requireThat;
 import static org.objectweb.asm.tree.analysis.BasicValue.UNINITIALIZED_VALUE;
-import static org.serialthreads.transformer.analyzer.ExtendedValue.fieldOfThis;
 
 /**
  * Verifier which can merge extended values.
@@ -77,17 +76,14 @@ public class ExtendedVerifier extends SimpleVerifier {
     @Override
     public BasicValue unaryOperation(AbstractInsnNode insn, BasicValue value) throws AnalyzerException {
         var result = super.unaryOperation(insn, value);
-        if (insn.getOpcode() == GETFIELD && insn instanceof FieldInsnNode field && isFinalFieldOfThis(field, value)) {
-            // A final field of "this" cannot change, so its value can be loaded again instead of being saved.
-            return fieldOfThis(result.getType(), new FinalField(field.owner, field.name, field.desc));
+        if (insn.getOpcode() == GETFIELD && insn instanceof FieldInsnNode field &&
+            value instanceof ExtendedValue owner && owner.isFromThis() && classInfoCache.isFinalField(field)) {
+            // Final fields cannot change,
+            // so a value loaded from "this" via final fields only can be loaded again instead of being saved.
+            return owner.finalField(result.getType(), new FinalField(field.owner, field.name, field.desc));
         }
 
         return result;
-    }
-
-    private boolean isFinalFieldOfThis(FieldInsnNode field, BasicValue owner) {
-        return owner instanceof ExtendedValue extendedOwner && extendedOwner.isThis() &&
-               classInfoCache.isFinalField(field.owner, field.name, field.desc);
     }
 
     @Override

@@ -336,6 +336,7 @@ public abstract class TransformerIntegration_AbstractTest {
         assertThat(test.valueField).isEqualTo(231);
         assertThat(test.valueAlias).isEqualTo(16);
         assertThat(test.valueInner).isEqualTo(1020);
+        assertThat(test.valueChain).isEqualTo(20);
     }
 
     /**
