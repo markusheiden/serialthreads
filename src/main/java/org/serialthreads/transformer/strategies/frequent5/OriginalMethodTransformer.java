@@ -14,6 +14,10 @@ import static org.serialthreads.transformer.code.MethodCode.isAbstract;
 /**
  * Method transformer for original methods.
  * Original methods are used for normal calls, they just capture their frame.
+ * <p>
+ * A method gets its frame at its start, if it passes the frame to called methods.
+ * If the frame is used by interrupts only, the method gets it not until capturing it:
+ * Interrupts are rare compared to calls of the method, and the capture code always returns.
  */
 class OriginalMethodTransformer extends MethodTransformer {
     /**
@@ -70,16 +74,34 @@ class OriginalMethodTransformer extends MethodTransformer {
 
         var instructions = new InsnList();
 
-        if (needsFrame()) {
-            // frame = previousFrame.next; // etc.
-            instructions.add(threadCode.getNextFrame(localPreviousFrame, localFrame, true));
-        } else {
+        // A lazy frame is fetched right before capturing it, see getFrameForInterrupt().
+        if (!needsFrame()) {
             // Reuse previousFrame for return value.
             // frame = previousFrame;
             instructions.add(new VarInsnNode(ALOAD, localPreviousFrame));
             instructions.add(new VarInsnNode(ASTORE, localFrame));
+        } else if (!isFrameLazy()) {
+            // frame = previousFrame.next; // etc.
+            instructions.add(threadCode.getNextFrame(localPreviousFrame, localFrame, true));
         }
 
         method.instructions.insertBefore(method.instructions.getFirst(), instructions);
+    }
+
+    @Override
+    protected InsnList getFrameForInterrupt() {
+        if (!isFrameLazy()) {
+            return new InsnList();
+        }
+
+        // frame = previousFrame.next; // etc.
+        return threadCode.getNextFrame(localPreviousFrame, localFrame, true);
+    }
+
+    /**
+     * Does the method get its frame not until capturing it?
+     */
+    private boolean isFrameLazy() {
+        return needsFrame() && isFrameUsedByInterruptsOnly();
     }
 }

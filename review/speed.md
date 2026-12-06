@@ -83,6 +83,11 @@ Effect per strategy:
 Its hot path just writes to the previous frame, but fetches the frame at the start of the method anyway.
 The frame could be fetched in the capture code, if it is used nowhere else.
 
+Status: Implemented for original methods, see `OriginalMethodTransformer.isFrameLazy()`:
+If all interruptible method calls of a method are interrupts or tail calls, its frame is used by the capture code
+of its interrupts only, so it is fetched there instead of at the start of the method.
+In the CPU classes of jem this changes `CPU6510.read()` only. Copied methods get their frame as parameter.
+
 ### 4. Clearing of reference slots (FREQUENT4 and 5)
 
 After restoring a reference from the frame, its slot is set to null: 429 sites in the CPU classes.
@@ -153,12 +158,11 @@ As of 2026-12-06.
 |---|----------|--------|
 | 1 | 5 | Implemented |
 | 2 | 4, 5 | Implemented, leftovers see below |
-| 3 | 5 | Open |
+| 3 | 5 | Implemented |
 | 4 | 4, 5 | Open. No sites are left in the CPU classes after fix 2, other classes have not been counted |
 | 5 | 3, 4 | Implemented |
 | 6 | 3, 4 | Implemented |
 
-- 3: Affects almost every CPU cycle.
 - 4: Without the clearing, frames keep stale references until they are overwritten or reset.
 
 Leftovers of fix 2:
@@ -183,4 +187,9 @@ the default case of the restore code dispatcher and the leftovers.
   These occur without fix 2 too (7 timeouts without, 5 with fix 2), their cause is unknown.
 - Fix 1 has been tested with the groups cpu, vic, clock and none of jem (FREQUENT5):
   5 of 254 tests ended with timeouts, `KDormannTest` and `BclarkTest` of these pass when run on their own.
+- Fix 3 has been tested with the groups cpu, cia and none of jem (FREQUENT5), under heavy load of the machine:
+  17 of 373 tests ended with timeouts. The 4 CPU tests of these (`KDormannTest`, `BclarkTest`, `ShxyTest`, `AsapTest`)
+  pass when run on their own. `CiaTest` on its own passes 91 of 93 tests with fixes 1 and 3, and without both:
+  `cia15` and one of the TOD tests (`hzsync2` with, `fix-min` without the fixes) end with timeouts.
+  `CiaNewTest` has not been rerun.
 - The hint for `OPCODES[readBytePC()].execute()` in jem has not been verified by a dump.
