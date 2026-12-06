@@ -56,6 +56,15 @@ public record ClassInfo(
     private static final Type TYPE_INTERRUPT = Type.getType(Interrupt.class);
 
     /**
+     * Canonical constructor: Copies the collections into immutable ones.
+     */
+    public ClassInfo {
+        classes = Set.copyOf(classes);
+        fields = Map.copyOf(fields);
+        methods = Map.copyOf(methods);
+    }
+
+    /**
      * Constructor.
      *
      * @param isInterface
@@ -72,10 +81,6 @@ public record ClassInfo(
     public ClassInfo(
             boolean isInterface, String className, @Nullable String superClassName,
             Map<String, MethodInfo> declaredMethods, Map<String, FieldInfo> declaredFields) {
-        var allClasses = new HashSet<String>();
-        allClasses.add(className);
-        var allFields = new HashMap<>(declaredFields);
-        var allMethods = new HashMap<>(declaredMethods);
         var anyMethodIsInterruptible = declaredMethods.values().stream()
                 .anyMatch(method -> isInterruptible(method) || isInterrupt(method));
 
@@ -93,9 +98,9 @@ public record ClassInfo(
                 className,
                 superClassName != null ? Type.getObjectType(superClassName) : null,
                 superClassName,
-                allClasses,
-                allFields,
-                allMethods,
+                Set.of(className),
+                declaredFields,
+                declaredMethods,
                 anyMethodIsInterruptible);
     }
 
