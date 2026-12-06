@@ -14,8 +14,7 @@ import org.serialthreads.transformer.strategies.AbstractTransformer;
 import java.util.ArrayList;
 import java.util.List;
 
-import static org.objectweb.asm.Opcodes.V1_7;
-import static org.objectweb.asm.Opcodes.V9;
+import static org.objectweb.asm.Opcodes.V11;
 import static org.serialthreads.transformer.code.MethodCode.isAbstract;
 import static org.serialthreads.transformer.code.MethodCode.isInterface;
 import static org.serialthreads.transformer.code.MethodCode.isRun;
@@ -76,14 +75,15 @@ public class FrequentInterruptsTransformer5 extends AbstractTransformer {
     }
 
     /**
-     * Check that the class file version supports invokedynamic (for lambdas) and private static methods.
+     * Check that the class file version supports dynamic constants (for continuations) and
+     * private static methods of interfaces.
      *
      * @param clazz
      *         Class to transform.
      */
     private void checkVersion(ClassNode clazz) {
         var version = clazz.version & 0xFFFF;
-        if (version < (isInterface(clazz) ? V9 : V1_7)) {
+        if (version < V11) {
             throw new NotTransformableException(
                     "Class file version " + version + " of " + clazz.name + " is too old for " + this);
         }

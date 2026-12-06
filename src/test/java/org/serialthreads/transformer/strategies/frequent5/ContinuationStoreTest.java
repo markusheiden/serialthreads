@@ -11,7 +11,7 @@ import java.util.ArrayList;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.objectweb.asm.Opcodes.GETFIELD;
-import static org.objectweb.asm.Opcodes.IF_ACMPNE;
+import static org.objectweb.asm.Opcodes.IF_ACMPEQ;
 import static org.objectweb.asm.Opcodes.PUTFIELD;
 import static org.serialthreads.transformer.ByteCodes.byteCode;
 import static org.serialthreads.transformer.ByteCodes.readClass;
@@ -35,11 +35,11 @@ class ContinuationStoreTest {
         var opcodes = new ArrayList<Integer>();
         for (var instruction : method.instructions) {
             if (instruction instanceof FieldInsnNode field && field.name.equals("continuation") ||
-                instruction.getOpcode() == IF_ACMPNE) {
+                instruction.getOpcode() == IF_ACMPEQ) {
                 opcodes.add(instruction.getOpcode());
             }
         }
-        assertThat(opcodes).containsExactly(GETFIELD, IF_ACMPNE, PUTFIELD);
+        assertThat(opcodes).containsExactly(GETFIELD, IF_ACMPEQ, PUTFIELD);
     }
 
     //

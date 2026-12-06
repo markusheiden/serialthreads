@@ -1,14 +1,15 @@
 package org.serialthreads.transformer.code;
 
+import org.objectweb.asm.ConstantDynamic;
 import org.objectweb.asm.Handle;
 import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.FieldInsnNode;
 import org.objectweb.asm.tree.FieldNode;
 import org.objectweb.asm.tree.InsnList;
 import org.objectweb.asm.tree.InsnNode;
-import org.objectweb.asm.tree.InvokeDynamicInsnNode;
 import org.objectweb.asm.tree.JumpInsnNode;
 import org.objectweb.asm.tree.LabelNode;
+import org.objectweb.asm.tree.LdcInsnNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.TypeInsnNode;
 import org.objectweb.asm.tree.VarInsnNode;
@@ -18,11 +19,8 @@ import org.serialthreads.context.SerialThreadManager;
 import org.serialthreads.context.Stack;
 import org.serialthreads.context.StackFrame;
 
-import java.lang.invoke.CallSite;
-import java.lang.invoke.LambdaMetafactory;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
-import java.lang.invoke.MethodType;
 
 import static org.objectweb.asm.Opcodes.ACC_FINAL;
 import static org.objectweb.asm.Opcodes.ACC_PRIVATE;
@@ -33,19 +31,16 @@ import static org.objectweb.asm.Opcodes.ASTORE;
 import static org.objectweb.asm.Opcodes.CHECKCAST;
 import static org.objectweb.asm.Opcodes.DUP;
 import static org.objectweb.asm.Opcodes.GETFIELD;
-import static org.objectweb.asm.Opcodes.GOTO;
 import static org.objectweb.asm.Opcodes.H_INVOKESTATIC;
 import static org.objectweb.asm.Opcodes.ICONST_0;
 import static org.objectweb.asm.Opcodes.ICONST_1;
-import static org.objectweb.asm.Opcodes.IF_ACMPNE;
+import static org.objectweb.asm.Opcodes.IF_ACMPEQ;
 import static org.objectweb.asm.Opcodes.INVOKESPECIAL;
 import static org.objectweb.asm.Opcodes.INVOKESTATIC;
 import static org.objectweb.asm.Opcodes.INVOKEVIRTUAL;
 import static org.objectweb.asm.Opcodes.NEW;
-import static org.objectweb.asm.Opcodes.POP;
 import static org.objectweb.asm.Opcodes.PUTFIELD;
 import static org.objectweb.asm.Opcodes.SWAP;
-import static org.objectweb.asm.Type.BOOLEAN_TYPE;
 import static org.serialthreads.transformer.code.IntValueCode.push;
 
 /**
@@ -55,26 +50,19 @@ public abstract class AbstractStackCode implements ThreadCode {
     private static final String CONTINUATION_DESC = Type.getType(IContinuation.class).getDescriptor();
 
     /**
-     * Type of {@link IContinuation#resume(StackFrame)}.
+     * Bootstrap method for continuations: {@link IContinuation#bootstrap}.
      */
-    private static final Type CONTINUATION_TYPE = Type.getMethodType(BOOLEAN_TYPE, Type.getType(StackFrame.class));
-
-    /**
-     * Bootstrap method for lambdas.
-     */
-    private static final Handle LAMBDA_METAFACTORY = new Handle(
+    private static final Handle CONTINUATION_BOOTSTRAP = new Handle(
             H_INVOKESTATIC,
-            Type.getInternalName(LambdaMetafactory.class),
-            "metafactory",
+            Type.getInternalName(IContinuation.class),
+            "bootstrap",
             Type.getMethodDescriptor(
-                    Type.getType(CallSite.class),
+                    Type.getType(IContinuation.class),
                     Type.getType(MethodHandles.Lookup.class),
                     Type.getType(String.class),
-                    Type.getType(MethodType.class),
-                    Type.getType(MethodType.class),
-                    Type.getType(MethodHandle.class),
-                    Type.getType(MethodType.class)),
-            false);
+                    Type.getType(Class.class),
+                    Type.getType(MethodHandle.class)),
+            true);
 
     private static final String OBJECT_DESC = Type.getType(Object.class).getDescriptor();
     private static final String MANAGER_NAME = Type.getType(SerialThreadManager.class).getInternalName();
@@ -302,33 +290,22 @@ public abstract class AbstractStackCode implements ThreadCode {
     @Override
     public InsnList setContinuation(int localFrame, Handle method) {
         var instructions = new InsnList();
-        var changed = new LabelNode();
-        var done = new LabelNode();
+        var unchanged = new LabelNode();
 
-        // continuation = Owner::method;
-        // The call site is linked once to a constant lambda, so this does not allocate.
-        // Other than a method handle, the lambda can be inlined by the JIT compiler at the call of the continuation.
-        instructions.add(new InvokeDynamicInsnNode(
-                "resume",
-                "()" + CONTINUATION_DESC,
-                LAMBDA_METAFACTORY,
-                CONTINUATION_TYPE,
-                method,
-                CONTINUATION_TYPE));
-        // if (frame.continuation != continuation) "GOTO" changed.
-        instructions.add(new InsnNode(DUP));
+        // The continuation is a dynamic constant, which is resolved once to a lambda calling the method.
+        // So it may be loaded twice without allocating, and both loads result in the same lambda.
+        var continuation = new ConstantDynamic("continuation", CONTINUATION_DESC, CONTINUATION_BOOTSTRAP, method);
+
+        // if (frame.continuation == continuation) "GOTO" unchanged.
         instructions.add(new VarInsnNode(ALOAD, localFrame));
         instructions.add(new FieldInsnNode(GETFIELD, FRAME_IMPL_NAME, "continuation", CONTINUATION_DESC));
-        instructions.add(new JumpInsnNode(IF_ACMPNE, changed));
-        // Unchanged: Avoid the store of the reference.
-        instructions.add(new InsnNode(POP));
-        instructions.add(new JumpInsnNode(GOTO, done));
+        instructions.add(new LdcInsnNode(continuation));
+        instructions.add(new JumpInsnNode(IF_ACMPEQ, unchanged));
         // frame.continuation = continuation;
-        instructions.add(changed);
         instructions.add(new VarInsnNode(ALOAD, localFrame));
-        instructions.add(new InsnNode(SWAP));
+        instructions.add(new LdcInsnNode(continuation));
         instructions.add(new FieldInsnNode(PUTFIELD, FRAME_IMPL_NAME, "continuation", CONTINUATION_DESC));
-        instructions.add(done);
+        instructions.add(unchanged);
 
         return instructions;
     }

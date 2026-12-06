@@ -1,6 +1,7 @@
 # Speed review of the transformers
 
-Date: 2026-12-06, state of the code: commit `a57fd71` plus the conditional store of the continuation.
+Date: 2026-12-06, state of the code: commit `a57fd71` plus the conditional store of the continuation
+as dynamic constant.
 
 Questions:
 
@@ -98,8 +99,7 @@ Size only. Not started, the counts are from the CPU classes of jem before the la
   of FREQUENT5, and `swap` before storing the return value of trailing interrupts.
 - In original methods of FREQUENT5 each restore point stores the owner and the continuation.
   At runtime just one of them is executed per call, so this is size only.
-  The conditional store of the continuation needs 13 bytes more per site than the unconditional one
-  (5700 bytes or 7 % in jem). No method of jem crosses an inlining limit by that.
+  The conditional store of the continuation needs about 7 bytes more per site than the unconditional one.
 
 ### Verification
 
@@ -194,6 +194,12 @@ the owner is stored unconditionally. Cycles per tick with C2 and G1, negative va
 - The effect is not additive: In the self recursive chain each unconditional store on its own was neutral,
   only both together cost 16 %. In the static chain, which has no owner, the unconditional store of the continuation
   alone cost 16 %. The cause is unknown.
+- The continuation is a dynamic constant (`ldc`, class file version 55 or higher) instead of a call site of
+  `invokedynamic`: Both loads of the constant result in the same lambda, so it is loaded once for the comparison and
+  once for the store, without `dup`, `pop`, `goto` and `swap`. Compared to the conditional store via `invokedynamic`
+  this is 7 bytes shorter per site, and the self recursive and the static chain got 17 to 20 % faster again
+  (11 % less instructions with C2). The chain of 8 distinct methods, the CPU like interpreter and jem did not change
+  (jem +0.02 % instructions with C1). The table above has been measured with the `invokedynamic` form.
 - Other garbage collectors, both unconditional compared to both conditional: The sign depends on the scenario
   more than on the collector. ParallelGC: Self recursive chain +21 %, alternating owners -8 %, same owner -8 %.
   ZGC: Self recursive chain +7 %, static chain +10 %, same owner -2 %.
