@@ -7,8 +7,6 @@ import org.objectweb.asm.tree.FieldNode;
 import org.objectweb.asm.tree.InsnList;
 import org.objectweb.asm.tree.InsnNode;
 import org.objectweb.asm.tree.InvokeDynamicInsnNode;
-import org.objectweb.asm.tree.JumpInsnNode;
-import org.objectweb.asm.tree.LabelNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.TypeInsnNode;
 import org.objectweb.asm.tree.VarInsnNode;
@@ -36,12 +34,10 @@ import static org.objectweb.asm.Opcodes.GETFIELD;
 import static org.objectweb.asm.Opcodes.H_INVOKESTATIC;
 import static org.objectweb.asm.Opcodes.ICONST_0;
 import static org.objectweb.asm.Opcodes.ICONST_1;
-import static org.objectweb.asm.Opcodes.IFNONNULL;
 import static org.objectweb.asm.Opcodes.INVOKESPECIAL;
 import static org.objectweb.asm.Opcodes.INVOKESTATIC;
 import static org.objectweb.asm.Opcodes.INVOKEVIRTUAL;
 import static org.objectweb.asm.Opcodes.NEW;
-import static org.objectweb.asm.Opcodes.POP;
 import static org.objectweb.asm.Opcodes.PUTFIELD;
 import static org.objectweb.asm.Opcodes.SWAP;
 import static org.objectweb.asm.Type.BOOLEAN_TYPE;
@@ -200,19 +196,13 @@ public abstract class AbstractStackCode implements ThreadCode {
     public InsnList getNextFrame(int localPreviousFrame, int localFrame, boolean addIfNotPresent) {
         var instructions = new InsnList();
 
-        // frame = previousFrame.next;
         instructions.add(new VarInsnNode(ALOAD, localPreviousFrame));
-        instructions.add(new FieldInsnNode(GETFIELD, FRAME_IMPL_NAME, "next", FRAME_IMPL_DESC));
         if (addIfNotPresent) {
-            var normal = new LabelNode();
-
-            instructions.add(new InsnNode(DUP));
-            instructions.add(new JumpInsnNode(IFNONNULL, normal));
-            instructions.add(new InsnNode(POP));
-            // frame = previousFrame.addFrame();
-            instructions.add(new VarInsnNode(ALOAD, localPreviousFrame));
-            instructions.add(new MethodInsnNode(INVOKEVIRTUAL, FRAME_IMPL_NAME, "addFrame", "()" + FRAME_IMPL_DESC, false));
-            instructions.add(normal);
+            // frame = previousFrame.nextFrame();
+            instructions.add(new MethodInsnNode(INVOKEVIRTUAL, FRAME_IMPL_NAME, "nextFrame", "()" + FRAME_IMPL_DESC, false));
+        } else {
+            // frame = previousFrame.next;
+            instructions.add(new FieldInsnNode(GETFIELD, FRAME_IMPL_NAME, "next", FRAME_IMPL_DESC));
         }
         instructions.add(new VarInsnNode(ASTORE, localFrame));
 

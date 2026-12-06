@@ -28,8 +28,7 @@ Ranked by impact. "Measured" means measured with a prototype in a copy of this p
 |---|------|--------|--------|
 | 1 | Store the continuation conditionally again (FREQUENT5) | Measured: Stable call chains 4 to 16 % faster, jem unchanged | Small, revert of a part of `940fcf5` / `a57fd71` |
 | 2 | Small removals, see [Removable code](#removable-code) | About 200 lines, no measurable loss | Small each |
-| 3 | `StackFrame.nextFrame()` instead of the inlined null check | Measured: Byte code 3 % smaller, simpler generator, speed unchanged to slightly better | Small |
-| 4 | Speed of jem: Look outside of the transformers | Up to 8 % by the slow mode of the JIT compiler alone | Unknown |
+| 3 | Speed of jem: Look outside of the transformers | Up to 8 % by the slow mode of the JIT compiler alone | Unknown |
 
 ## Open issues
 
@@ -61,17 +60,7 @@ the owner stays unconditional. Cycles per tick with C2 and G1, compared to `a57f
   ("hot method too big", the limit is 325 bytes).
 - Details of the measurements before the removal: [Conditional stores](#conditional-stores-of-the-owner-and-the-continuation-frequent5).
 
-#### 2. `StackFrame.nextFrame()`
-
-Each method with a frame starts with `frame = previousFrame.next; if (frame == null) frame = previousFrame.addFrame()`,
-11 bytes of inlined byte code. A method `StackFrame.nextFrame()` containing this needs 4 bytes at the call site
-and removes the branch from `ThreadCode.getNextFrame`.
-
-Prototype: The byte code of jem shrinks by 3 % (2422 bytes, 269 methods). Instructions per tick of jem with C1:
-±0.03 %. Cycles with C2: jem not significant, synthetic chains 0 to -5 %.
-So this is a simplification without a loss, not a speed-up.
-
-#### 3. Clearing of references
+#### 2. Clearing of references
 
 After restoring a reference from a frame, its slot is set to null. The same applies to reference return values.
 This is a cost by design: -1 to -7 % for slots and -4 to -7 % for return values in scenarios which save references.
@@ -79,7 +68,7 @@ jem has no such sites in the transformed classes anymore.
 Without the clearing, frames keep references until they are overwritten or reset.
 So this is a decision about the retention of objects, not just about speed.
 
-#### 4. Evaluated without a gain
+#### 3. Evaluated without a gain
 
 - Interruptible methods which never interrupt: 10 methods of `CPU6510` (`load`, `nop`, `lax`, `anc`, `alr`, `arr`,
   `las`, `lxa`, `sax`, `xaa`, about 150 call sites) are annotated with `@Interruptible`, but contain no interrupt.
@@ -92,7 +81,7 @@ So this is a decision about the retention of objects, not just about speed.
 - Return values via the frame, the stores of `frame.method`, the `checkcast` of the owner in copied methods and
   the megamorphic call of `continuation.resume` (FREQUENT5): Inherent to the protocol.
 
-#### 5. Limit for jem
+#### 4. Limit for jem
 
 A tick of jem needs about 2600 instructions with C2. A `run()` with interrupts only needs about 13 instructions
 per tick (VIC and both CIAs), the CPU like interpreter about 130 including its own work.

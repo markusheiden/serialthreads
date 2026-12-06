@@ -1,7 +1,10 @@
 package org.serialthreads.transformer.strategies.frequent5;
 
 import org.junit.jupiter.api.Test;
+import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.FieldInsnNode;
+import org.objectweb.asm.tree.MethodInsnNode;
+import org.serialthreads.context.StackFrame;
 import org.objectweb.asm.tree.MethodNode;
 import org.serialthreads.Interrupt;
 import org.serialthreads.Interruptible;
@@ -18,6 +21,8 @@ import static org.serialthreads.transformer.ByteCodes.readClass;
  * Test that original methods get their frame at their start only, if they pass it to called methods.
  */
 class LazyFrameTest {
+    private static final String FRAME_NAME = Type.getInternalName(StackFrame.class);
+
     /**
      * A method, whose frame is used by interrupts only, gets its frame not until capturing it.
      */
@@ -25,7 +30,7 @@ class LazyFrameTest {
     void testInterrupts() throws Exception {
         var method = method("interrupts");
         assertThat(firstField(method)).isEqualTo("ready");
-        assertThat(count(method, "next")).isEqualTo(2);
+        assertThat(count(method, "nextFrame")).isEqualTo(2);
     }
 
     /**
@@ -35,7 +40,7 @@ class LazyFrameTest {
     void testInterruptAndTailCall() throws Exception {
         var method = method("interruptAndTailCall");
         assertThat(firstField(method)).isEqualTo("ready");
-        assertThat(count(method, "next")).isEqualTo(1);
+        assertThat(count(method, "nextFrame")).isEqualTo(1);
     }
 
     /**
@@ -44,8 +49,8 @@ class LazyFrameTest {
     @Test
     void testCall() throws Exception {
         var method = method("call");
-        assertThat(firstField(method)).isEqualTo("next");
-        assertThat(count(method, "next")).isEqualTo(1);
+        assertThat(firstField(method)).isEqualTo("nextFrame");
+        assertThat(count(method, "nextFrame")).isEqualTo(1);
     }
 
     /**
@@ -58,24 +63,28 @@ class LazyFrameTest {
     }
 
     /**
-     * Name of the first field accessed by the method.
+     * Name of the first field accessed or the first method of the frame called by the method.
      */
     private String firstField(MethodNode method) {
         for (var instruction : method.instructions) {
             if (instruction instanceof FieldInsnNode field) {
                 return field.name;
             }
+            if (instruction instanceof MethodInsnNode call && call.owner.equals(FRAME_NAME)) {
+                return call.name;
+            }
         }
         throw new AssertionError("No field access in " + method.name);
     }
 
     /**
-     * Number of accesses to the field in the method.
+     * Number of accesses to the field or of calls of the method of the frame in the method.
      */
-    private int count(MethodNode method, String fieldName) {
+    private int count(MethodNode method, String name) {
         var result = 0;
         for (var instruction : method.instructions) {
-            if (instruction instanceof FieldInsnNode field && field.name.equals(fieldName)) {
+            if (instruction instanceof FieldInsnNode field && field.name.equals(name) ||
+                instruction instanceof MethodInsnNode call && call.owner.equals(FRAME_NAME) && call.name.equals(name)) {
                 result++;
             }
         }

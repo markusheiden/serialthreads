@@ -115,8 +115,9 @@ public interface ThreadCode {
     //
 
     /**
-     * Get {@link StackFrame#next} from the current frame and store it in a local.
-     * Uses {@link StackFrame#addFrame()} to add a new frame, if no next frame is present.
+     * Get the next frame of the current frame and store it in a local.
+     * Uses {@link StackFrame#nextFrame()}, if a new frame has to be added when no next frame is present,
+     * {@link StackFrame#next} otherwise.
      *
      * @param localPreviousFrame
      *         Number of local containing the previous frame.

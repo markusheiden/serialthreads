@@ -2,7 +2,10 @@ package org.serialthreads.transformer.strategies;
 
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.FieldInsnNode;
+import org.objectweb.asm.tree.MethodInsnNode;
+import org.serialthreads.context.StackFrame;
 import org.serialthreads.Interrupt;
 import org.serialthreads.Interruptible;
 import org.serialthreads.transformer.IStrategy;
@@ -24,6 +27,8 @@ import static org.serialthreads.transformer.ByteCodes.readClass;
  * Test that the strategies supporting methods without a frame just fetch a frame of their own, if they need it.
  */
 class FrameUsageTest {
+    private static final String FRAME_NAME = Type.getInternalName(StackFrame.class);
+
     static Stream<IStrategy> strategies() {
         return Stream.of(Strategies.FREQUENT3, Strategies.FREQUENT4);
     }
@@ -63,9 +68,9 @@ class FrameUsageTest {
     @ParameterizedTest
     @MethodSource("strategies")
     void testLazyFrame(IStrategy strategy) throws Exception {
-        assertThat(fields(strategy, "lazy")).containsSubsequence("ready", "next");
-        assertThat(fields(strategy, "lazy")).containsOnlyOnce("next");
-        assertThat(fields(strategy, "lazyWithResult")).containsSubsequence("ready", "next");
+        assertThat(fields(strategy, "lazy")).containsSubsequence("ready", "nextFrame");
+        assertThat(fields(strategy, "lazy")).containsOnlyOnce("nextFrame");
+        assertThat(fields(strategy, "lazyWithResult")).containsSubsequence("ready", "nextFrame");
     }
 
     /**
@@ -74,12 +79,13 @@ class FrameUsageTest {
     @ParameterizedTest
     @MethodSource("strategies")
     void testEagerFrame(IStrategy strategy) throws Exception {
-        assertThat(fields(strategy, "eager")).containsSubsequence("next", "ready");
-        assertThat(fields(strategy, "eager")).containsOnlyOnce("next");
+        assertThat(fields(strategy, "eager")).containsSubsequence("nextFrame", "ready");
+        assertThat(fields(strategy, "eager")).containsOnlyOnce("nextFrame");
     }
 
     /**
-     * Names of the fields accessed by the transformed original method, in the order of the byte code.
+     * Names of the fields accessed and of the methods of the frame called by the transformed original method,
+     * in the order of the byte code.
      */
     List<String> fields(IStrategy strategy, String methodName) throws IOException {
         var transformer = strategy.getTransformer(new ClassInfoCacheASM(getClass().getClassLoader()));
@@ -90,6 +96,8 @@ class FrameUsageTest {
         for (var instruction : method.instructions) {
             if (instruction instanceof FieldInsnNode field) {
                 result.add(field.name);
+            } else if (instruction instanceof MethodInsnNode call && call.owner.equals(FRAME_NAME)) {
+                result.add(call.name);
             }
         }
         return result;

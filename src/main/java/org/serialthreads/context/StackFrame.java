@@ -194,11 +194,22 @@ public final class StackFrame implements Serializable {
     }
 
     /**
+     * The next frame. It is added, if there is none yet.
+     * <p>
+     * Called by the transformed code at the start of each method which needs a frame.
+     * Kept small, so that the JIT compilers inline it.
+     */
+    public StackFrame nextFrame() {
+        var result = next;
+        return result != null ? result : addFrame();
+    }
+
+    /**
      * Increase the stack by one frame.
      *
      * @return Added frame.
      */
-    public StackFrame addFrame() {
+    private StackFrame addFrame() {
         return new StackFrame(stack, this, size);
     }
 
