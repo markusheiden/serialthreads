@@ -32,7 +32,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
+import java.util.SequencedSet;
 import java.util.function.Function;
 
 import static com.github.cowwoc.requirements10.java.DefaultJavaValidators.requireThat;
@@ -94,7 +94,7 @@ public abstract class AbstractMethodTransformer {
     /**
      * Interruptible method calls.
      */
-    protected final Set<MethodInsnNode> interruptibleMethodCalls = new LinkedHashSet<>();
+    protected final SequencedSet<MethodInsnNode> interruptibleMethodCalls = new LinkedHashSet<>();
 
     /**
      * Constructor.
@@ -173,6 +173,18 @@ public abstract class AbstractMethodTransformer {
                 }
             }
         }
+    }
+
+    /**
+     * Check if the given instruction is a tail call.
+     * Ignores run() methods, because they have a special return value handling.
+     *
+     * @param metaInfo
+     *         Meta information about method call.
+     */
+    protected final boolean isTailCall(MetaInfo metaInfo) {
+        return metaInfo.tags.contains(TAG_TAIL_CALL) &&
+               !isRun(clazz, method, classInfoCache);
     }
 
     /**

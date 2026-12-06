@@ -45,6 +45,47 @@ public class CompactingStackCode extends AbstractStackCode {
         return instructions;
     }
 
+    @Override
+    public boolean capturesFrame(MethodNode method, MethodInsnNode methodCall, MetaInfo metaInfo) {
+        if (metaInfo.tags.contains(TAG_TAIL_CALL)) {
+            return false;
+        }
+
+        var frameAfter = requireNonNull(metaInfo.frameAfter);
+        // The topmost element is a dummy return value, if the called method returns one.
+        for (var stack = isNotVoid(methodCall) ? frameAfter.getStackSize() - 2 : frameAfter.getStackSize() - 1; stack >= 0; stack--) {
+            if (isStackSaved(frameAfter, stack)) {
+                return true;
+            }
+        }
+        // Local 0 of non-static methods is not stored, because it always contains "this".
+        for (int local = isNotStatic(method) ? 1 : 0, end = frameAfter.getLocals() - 1; local <= end; local++) {
+            if (isLocalSaved(frameAfter, local)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Has the stack value to be saved?
+     * Not, if the stack value is constant, stored in a (needed) local too or can be loaded again from "this".
+     */
+    private static boolean isStackSaved(ExtendedFrame frameAfter, int stack) {
+        var value = (ExtendedValue) frameAfter.getStack(stack);
+        return !value.isConstant() && frameAfter.getLowestNeededLocal(value) < 0 && !value.isFromThis();
+    }
+
+    /**
+     * Has the local to be saved?
+     * Only, if it is needed and its value is not stored in a lower needed local.
+     */
+    private static boolean isLocalSaved(ExtendedFrame frameAfter, int local) {
+        return frameAfter.getLocal(local) instanceof ExtendedValue value &&
+               frameAfter.getLowestNeededLocal(value) == local;
+    }
+
     /**
      * Save stack.
      */
@@ -56,14 +97,12 @@ public class CompactingStackCode extends AbstractStackCode {
         var stackIndexes = stackIndexes(frameAfter);
         // The topmost element is a dummy return value, if the called method returns one.
         for (var stack = isCallNotVoid ? frameAfter.getStackSize() - 2 : frameAfter.getStackSize() - 1; stack >= 0; stack--) {
-            var value = (ExtendedValue) frameAfter.getStack(stack);
-            var lowestLocal = frameAfter.getLowestNeededLocal(value);
-            if (value.isConstant() || lowestLocal >= 0 || value.isFromThis()) {
-                // Just pop the value from stack, because the stack value is constant, stored in a local too or
-                // can be loaded again from "this".
-                instructions.add(code(value).pop());
+            var code = code(frameAfter.getStack(stack));
+            if (isStackSaved(frameAfter, stack)) {
+                instructions.add(code.pushStack(stackIndexes[stack], localFrame));
             } else {
-                instructions.add(code(value).pushStack(stackIndexes[stack], localFrame));
+                // Just pop the value from stack.
+                instructions.add(code.pop());
             }
         }
     }
@@ -88,13 +127,8 @@ public class CompactingStackCode extends AbstractStackCode {
         // Do not store local 0 for non-static methods, because it always contains "this".
         for (int local = isMethodNotStatic ? 1 : 0, end = frameAfter.getLocals() - 1; local <= end; local++) {
             var value = frameAfter.getLocal(local);
-            if (code.isResponsibleFor(value.getType())) {
-                var extendedValue = (ExtendedValue) value;
-                var lowestLocal = frameAfter.getLowestNeededLocal(extendedValue);
-                if (local == lowestLocal) {
-                    // Only store value, if it is not stored in a lower needed local.
-                    pushLocals.add(local);
-                }
+            if (code.isResponsibleFor(value.getType()) && isLocalSaved(frameAfter, local)) {
+                pushLocals.add(local);
             }
         }
 

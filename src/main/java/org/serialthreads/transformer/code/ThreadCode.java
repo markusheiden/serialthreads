@@ -153,6 +153,19 @@ public interface ThreadCode {
     InsnList captureFrame(MethodNode method, MethodInsnNode methodCall, MetaInfo metaInfo, int localFrame);
 
     /**
+     * Does {@link #captureFrame} save anything into the frame after returning from a method call?
+     * If not, the frame is neither needed for capturing nor for restoring.
+     *
+     * @param method
+     *         Method containing the method call.
+     * @param methodCall
+     *         Method call to process.
+     * @param metaInfo
+     *         Meta information about method call.
+     */
+    boolean capturesFrame(MethodNode method, MethodInsnNode methodCall, MetaInfo metaInfo);
+
+    /**
      * Set position as {@link StackFrame#method}.
      *
      * @param localFrame

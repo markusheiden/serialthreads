@@ -34,7 +34,6 @@ import static org.serialthreads.transformer.code.MethodCode.methodName;
 import static org.serialthreads.transformer.code.MethodCode.returnInstructions;
 import static org.serialthreads.transformer.code.ValueCodeFactory.code;
 import static org.serialthreads.transformer.strategies.MetaInfo.TAG_INTERRUPT;
-import static org.serialthreads.transformer.strategies.MetaInfo.TAG_TAIL_CALL;
 
 /**
  * Base class for method transformers of {@link FrequentInterruptsTransformer4}.
@@ -354,13 +353,8 @@ abstract class MethodTransformer extends AbstractMethodTransformer {
     /**
      * Does the method need a frame for storing its state?.
      * <p>
-     * A frame is not needed, if following conditions apply:
-     * - There is just one interruptible method call (-> no need to store the method index).
-     * - The method call is a static or self call (-> no need to store the method owner).
-     * - The method call is a tail call (-> needs no storing of locals and stack).
-     * The third condition is somewhat suboptimal,
-     * but for now the easiest way to implement the detection,
-     * that neither the locals nor the stack is needed / used.
+     * A frame is not needed, if there is just one interruptible method call (-> no need to store the method index),
+     * and this call needs no frame, see {@link #isFramelessInterrupt} and {@link #isFramelessTailCall}.
      */
     protected final boolean needsFrame() {
         if (interruptibleMethodCalls.isEmpty()) {
@@ -370,11 +364,40 @@ abstract class MethodTransformer extends AbstractMethodTransformer {
             return true;
         }
 
-        var methodCall = interruptibleMethodCalls.iterator().next();
+        var methodCall = interruptibleMethodCalls.getFirst();
         var metaInfo = metaInfo(methodCall);
-        return
-                !(isSelfCall(method, methodCall, metaInfo) || isStatic(methodCall)) ||
-                !isTailCall(metaInfo);
+        return !isFramelessInterrupt(methodCall, metaInfo) &&
+               !isFramelessTailCall(methodCall, metaInfo);
+    }
+
+    /**
+     * Is the method call an interrupt which needs no frame?
+     * That is the case, if it captures nothing: Neither locals nor the stack have to be stored.
+     * The owner of an interrupt is never stored.
+     *
+     * @param methodCall
+     *         Method call.
+     * @param metaInfo
+     *         Meta information about method call.
+     */
+    private boolean isFramelessInterrupt(MethodInsnNode methodCall, MetaInfo metaInfo) {
+        return metaInfo.tags.contains(TAG_INTERRUPT) &&
+               !threadCode.capturesFrame(method, methodCall, metaInfo);
+    }
+
+    /**
+     * Is the method call a tail call which needs no frame?
+     * A tail call needs no storing of locals and stack.
+     * If it is a static or a self call, the owner of the called method has not to be stored too.
+     *
+     * @param methodCall
+     *         Method call.
+     * @param metaInfo
+     *         Meta information about method call.
+     */
+    private boolean isFramelessTailCall(MethodInsnNode methodCall, MetaInfo metaInfo) {
+        return isTailCall(metaInfo) &&
+               (isStatic(methodCall) || isSelfCall(method, methodCall, metaInfo));
     }
 
     /**
@@ -399,20 +422,11 @@ abstract class MethodTransformer extends AbstractMethodTransformer {
             return true;
         }
 
-        var methodCall = interruptibleMethodCalls.iterator().next();
-        return !isSelfCall(method, methodCall, metaInfo(methodCall));
-    }
-
-    /**
-     * Check if the given instruction is a tail call.
-     * Ignores run() methods, because they have a special return value handling.
-     *
-     * @param metaInfo
-     *         Meta information about method call.
-     */
-    protected final boolean isTailCall(MetaInfo metaInfo) {
-        return metaInfo.tags.contains(TAG_TAIL_CALL) &&
-               !isRun(clazz, method, classInfoCache);
+        var methodCall = interruptibleMethodCalls.getFirst();
+        var metaInfo = metaInfo(methodCall);
+        // Interrupts and static tail calls have no called method which stores the owner.
+        return !isTailCall(metaInfo) ||
+               !isSelfCall(method, methodCall, metaInfo);
     }
 
     //

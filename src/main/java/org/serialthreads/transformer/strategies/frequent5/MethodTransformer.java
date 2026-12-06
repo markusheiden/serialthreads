@@ -53,7 +53,6 @@ import static org.serialthreads.transformer.code.MethodCode.nextInstruction;
 import static org.serialthreads.transformer.code.MethodCode.returnInstructions;
 import static org.serialthreads.transformer.code.ValueCodeFactory.code;
 import static org.serialthreads.transformer.strategies.MetaInfo.TAG_INTERRUPT;
-import static org.serialthreads.transformer.strategies.MetaInfo.TAG_TAIL_CALL;
 
 /**
  * Base class for method transformers of {@link FrequentInterruptsTransformer5}.
@@ -570,18 +569,6 @@ abstract class MethodTransformer extends AbstractMethodTransformer {
      */
     protected final boolean needsFrame() {
         return restorePoints > 0;
-    }
-
-    /**
-     * Check if the given instruction is a tail call.
-     * Ignores run() methods, because they have a special return value handling.
-     *
-     * @param metaInfo
-     *         Meta information about method call.
-     */
-    protected final boolean isTailCall(MetaInfo metaInfo) {
-        return metaInfo.tags.contains(TAG_TAIL_CALL) &&
-               !isRun(clazz, method, classInfoCache);
     }
 
     //

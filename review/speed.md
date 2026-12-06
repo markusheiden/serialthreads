@@ -101,6 +101,12 @@ FREQUENT5 stores it into the frame of the method itself when capturing, if it is
 `CPU6510.write()` has a single trailing interrupt and captures nothing, but `needsFrame()` is true anyway.
 So the frame is fetched, but never used. FREQUENT5 already avoids this.
 
+Status: Implemented for FREQUENT3 and FREQUENT4, see `MethodTransformer.needsFrame()` of both strategies and
+`ThreadCode.capturesFrame`: A method with a single interrupt, which captures nothing, needs no frame.
+It still stores its owner, because there is no called method which could do that.
+In the CPU classes of jem the frame fetches dropped from 582 to 578 sites (FREQUENT4): `write()` and one more method,
+each in the original and the copied method. The leftover `aload_3; astore 4` is listed under byte code shortening.
+
 ## Byte code shortening
 
 Size only, no effect on the JIT compiler expected.
@@ -146,12 +152,11 @@ As of 2026-12-06.
 | 3 | 5 | Open |
 | 4 | 4, 5 | Open. No sites are left in the CPU classes after fix 2, other classes have not been counted |
 | 5 | 3, 4 | Implemented |
-| 6 | 4 | Open |
+| 6 | 3, 4 | Implemented |
 
 - 1: The cheapest one to implement. `DisplayUnit.run()` has the required shape, the `run()` of the CIA has to be checked.
 - 3: Affects almost every CPU cycle.
 - 4: Without the clearing, frames keep stale references until they are overwritten or reset.
-- 6: Just for FREQUENT4, which is not the default strategy.
 
 Leftovers of fix 2:
 
@@ -170,7 +175,7 @@ the default case of the restore code dispatcher and the leftovers.
   `./gradlew c64Benchmark` in jem, with `-Dserialthreads.strategy=FREQUENT4` too.
 - The default tests of jem have been run with the first version of fix 2 only.
   With the final version (chains of final fields) just `CpuTest` and `KDormannTest` have been run, for both strategies.
-  Fix 5 has been tested with the same two tests (FREQUENT4).
+  Fixes 5 and 6 have been tested with the same two tests (FREQUENT4).
 - The long-running tests of jem (`CiaTest`, `AsapTest`, `BclarkTest`, `ShxyTest` and others) end with timeouts.
   These occur without fix 2 too (7 timeouts without, 5 with fix 2), their cause is unknown.
 - The hint for `OPCODES[readBytePC()].execute()` in jem has not been verified by a dump.
