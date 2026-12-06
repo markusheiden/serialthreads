@@ -151,13 +151,20 @@ abstract class MethodTransformer extends AbstractMethodTransformer {
             if (returnType.getSort() != VOID) {
                 // Save return value into the thread.
                 // frame.stack.returnXXX = stack;
-                replacement.add(threadCode.pushThread(localFrame));
+                replacement.add(threadCode.pushThread(localFrameForReturn()));
                 replacement.add(code(returnType).pushReturnValue());
             }
             replacement.add(methodReturn(false));
 
             replace(returnInstruction, replacement);
         }
+    }
+
+    /**
+     * Local holding a frame which is available at all returns of the method, for accessing the thread.
+     */
+    protected int localFrameForReturn() {
+        return localFrame;
     }
 
     //
@@ -195,6 +202,8 @@ abstract class MethodTransformer extends AbstractMethodTransformer {
 
         // Remove the owner of the replaced interrupt method call, if any.
         instructions.add(popOwner(methodCall));
+        // Get the frame, if that has not already been done at the start of the method.
+        instructions.add(getFrameForInterrupt());
         // Capture frame and return early.
         instructions.add(threadCode.captureFrame(method, methodCall, metaInfo, localFrame));
         // frame.method = position;
@@ -216,6 +225,28 @@ abstract class MethodTransformer extends AbstractMethodTransformer {
         replace(methodCall, instructions);
 
         return restoreLabel;
+    }
+
+    /**
+     * Get the frame of the method right before capturing it at an interrupt.
+     * Just needed by methods which do not get their frame at their start.
+     */
+    protected InsnList getFrameForInterrupt() {
+        return new InsnList();
+    }
+
+    /**
+     * Is the frame of the method used by its interrupts only?
+     * That is the case, if all interruptible method calls are interrupts:
+     * All other method calls get the frame of the method to find their own frame.
+     */
+    protected final boolean isFrameUsedByInterruptsOnly() {
+        for (var methodCall : interruptibleMethodCalls) {
+            if (!metaInfo(methodCall).tags.contains(TAG_INTERRUPT)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**

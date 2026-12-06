@@ -10,6 +10,8 @@ import org.serialthreads.transformer.Strategies;
 import org.serialthreads.transformer.classcache.ClassInfoCacheASM;
 
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -56,6 +58,44 @@ class FrameUsageTest {
     }
 
     /**
+     * A method, whose frame is used by interrupts only, gets its frame not until capturing it.
+     */
+    @ParameterizedTest
+    @MethodSource("strategies")
+    void testLazyFrame(IStrategy strategy) throws Exception {
+        assertThat(fields(strategy, "lazy")).containsSubsequence("ready", "next");
+        assertThat(fields(strategy, "lazy")).containsOnlyOnce("next");
+        assertThat(fields(strategy, "lazyWithResult")).containsSubsequence("ready", "next");
+    }
+
+    /**
+     * A method, which calls other methods, gets its frame at its start to pass it on.
+     */
+    @ParameterizedTest
+    @MethodSource("strategies")
+    void testEagerFrame(IStrategy strategy) throws Exception {
+        assertThat(fields(strategy, "eager")).containsSubsequence("next", "ready");
+        assertThat(fields(strategy, "eager")).containsOnlyOnce("next");
+    }
+
+    /**
+     * Names of the fields accessed by the transformed original method, in the order of the byte code.
+     */
+    List<String> fields(IStrategy strategy, String methodName) throws IOException {
+        var transformer = strategy.getTransformer(new ClassInfoCacheASM(getClass().getClassLoader()));
+        var clazz = readClass(transformer.transform(byteCode(Worker.class)));
+
+        var method = clazz.methods.stream().filter(m -> m.name.equals(methodName)).findFirst().orElseThrow();
+        var result = new ArrayList<String>();
+        for (var instruction : method.instructions) {
+            if (instruction instanceof FieldInsnNode field) {
+                result.add(field.name);
+            }
+        }
+        return result;
+    }
+
+    /**
      * Does the transformed original method or its copy access the field of the frame?
      */
     boolean accesses(IStrategy strategy, String methodName, int opcode, String field) throws IOException {
@@ -80,6 +120,7 @@ class FrameUsageTest {
     //
 
     static class Worker {
+        boolean ready;
         int value;
 
         @Interruptible
@@ -99,6 +140,30 @@ class FrameUsageTest {
         void interrupts() {
             interrupt();
             interrupt();
+        }
+
+        @Interruptible
+        void lazy(int increment) {
+            while (!ready) {
+                interrupt();
+            }
+            value += increment;
+        }
+
+        @Interruptible
+        int lazyWithResult(int increment) {
+            while (!ready) {
+                interrupt();
+            }
+            return value + increment;
+        }
+
+        @Interruptible
+        void eager(int increment) {
+            interrupts();
+            if (ready) {
+                value += increment;
+            }
         }
 
         @Interrupt

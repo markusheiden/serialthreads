@@ -88,6 +88,12 @@ If all interruptible method calls of a method are interrupts or tail calls, its 
 of its interrupts only, so it is fetched there instead of at the start of the method.
 In the CPU classes of jem this changes `CPU6510.read()` only. Copied methods get their frame as parameter.
 
+The same applies to FREQUENT3 and FREQUENT4, see `OriginalMethodTransformer.isFrameLazy()` of both strategies.
+There tail calls get the frame of the method, so just methods whose interruptible method calls are all interrupts
+fetch their frame lazily. In FREQUENT4 the returns of original methods access the thread via the previous frame,
+because a lazy frame is not available there.
+In the CPU classes of jem (FREQUENT4) `CPU6510` is the only class which changed.
+
 ### 4. Clearing of reference slots (FREQUENT4 and 5)
 
 After restoring a reference from the frame, its slot is set to null: 429 sites in the CPU classes.
@@ -158,7 +164,7 @@ As of 2026-12-06.
 |---|----------|--------|
 | 1 | 5 | Implemented |
 | 2 | 4, 5 | Implemented, leftovers see below |
-| 3 | 5 | Implemented |
+| 3 | 3, 4, 5 | Implemented |
 | 4 | 4, 5 | Open. No sites are left in the CPU classes after fix 2, other classes have not been counted |
 | 5 | 3, 4 | Implemented |
 | 6 | 3, 4 | Implemented |
@@ -192,4 +198,6 @@ the default case of the restore code dispatcher and the leftovers.
   pass when run on their own. `CiaTest` on its own passes 91 of 93 tests with fixes 1 and 3, and without both:
   `cia15` and one of the TOD tests (`hzsync2` with, `fix-min` without the fixes) end with timeouts.
   `CiaNewTest` has not been rerun.
+- Fix 3 for FREQUENT3 and FREQUENT4 has been tested with `CpuTest` and `KDormannTest` of jem, which pass for both.
+  `KDormannTest` ended with a timeout in a first run with FREQUENT4 under heavy load of the machine.
 - The hint for `OPCODES[readBytePC()].execute()` in jem has not been verified by a dump.
