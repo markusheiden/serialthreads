@@ -15,6 +15,7 @@ import org.objectweb.asm.tree.MethodNode;
 import org.objectweb.asm.tree.VarInsnNode;
 import org.objectweb.asm.tree.analysis.AnalyzerException;
 import org.serialthreads.context.Stack;
+import org.serialthreads.transformer.analyzer.ExtendedFrame;
 import org.serialthreads.transformer.classcache.IClassInfoCache;
 import org.serialthreads.transformer.code.LocalVariablesShifter;
 import org.serialthreads.transformer.strategies.AbstractMethodTransformer;
@@ -45,11 +46,11 @@ import static org.serialthreads.transformer.code.MethodCode.isNotVoid;
 import static org.serialthreads.transformer.code.MethodCode.isReturn;
 import static org.serialthreads.transformer.code.MethodCode.isRun;
 import static org.serialthreads.transformer.code.MethodCode.isStatic;
+import static org.serialthreads.transformer.code.MethodCode.isThisAssigned;
 import static org.serialthreads.transformer.code.MethodCode.load;
 import static org.serialthreads.transformer.code.MethodCode.methodName;
 import static org.serialthreads.transformer.code.MethodCode.nextInstruction;
 import static org.serialthreads.transformer.code.MethodCode.returnInstructions;
-import static org.serialthreads.transformer.code.MethodCode.store;
 import static org.serialthreads.transformer.code.ValueCodeFactory.code;
 import static org.serialthreads.transformer.strategies.MetaInfo.TAG_INTERRUPT;
 import static org.serialthreads.transformer.strategies.MetaInfo.TAG_TAIL_CALL;
@@ -137,13 +138,7 @@ abstract class MethodTransformer extends AbstractMethodTransformer {
     protected void analyze() throws AnalyzerException {
         super.analyze();
 
-        thisIsAssigned = false;
-        for (var instruction : method.instructions) {
-            var store = store(instruction);
-            if (store != null && store.var == 0) {
-                thisIsAssigned = true;
-            }
-        }
+        thisIsAssigned = isThisAssigned(method);
 
         restorePoints = 0;
         trailingInterrupts.clear();
@@ -534,6 +529,10 @@ abstract class MethodTransformer extends AbstractMethodTransformer {
      * If the method does not use "this" after the restore point anymore,
      * the owner needs neither to be captured nor to be restored.
      * <p>
+     * "this" is needed too, if a value on the stack or in a needed local stems from "this",
+     * because these values are loaded again from "this" instead of being saved,
+     * see {@link ExtendedFrame#isThisNeeded()}.
+     * <p>
      * If "this" is not needed after a restore point, it is not needed after any later restore point too.
      * So a copied method may rely on the owner having been captured by the original method,
      * whenever it needs the owner.
@@ -546,8 +545,11 @@ abstract class MethodTransformer extends AbstractMethodTransformer {
             return false;
         }
 
-        var frameAfter = metaInfo.frameAfter;
-        return frameAfter == null || thisIsAssigned || frameAfter.neededLocals.contains(0);
+        // An interruptible call is always followed by a reachable instruction.
+        var frameAfter = requireNonNull(metaInfo.frameAfter);
+        return thisIsAssigned ||
+               frameAfter.neededLocals.contains(0) ||
+               frameAfter.isThisNeeded();
     }
 
     /**

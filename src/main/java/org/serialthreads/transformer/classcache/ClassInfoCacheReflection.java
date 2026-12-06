@@ -58,6 +58,13 @@ public class ClassInfoCacheReflection extends AbstractClassInfoCache {
             if (clazz.getSuperclass() != null) {
                 superClassName = clazz.getSuperclass().getName().replace('.', '/');
             }
+
+            var fieldInfos = new HashMap<String, FieldInfo>();
+            for (var field : clazz.getDeclaredFields()) {
+                var fieldInfo = new FieldInfo(field.getModifiers(), field.getName(), Type.getDescriptor(field.getType()));
+                fieldInfos.put(fieldInfo.id(), fieldInfo);
+            }
+
             var methodInfos = new HashMap<String, MethodInfo>();
             var methods = clazz.getDeclaredMethods();
             for (var method : methods) {
@@ -89,7 +96,7 @@ public class ClassInfoCacheReflection extends AbstractClassInfoCache {
             var info = new MethodInfo(ACC_STATIC, name, desc, annotations);
             methodInfos.put(info.id(), info);
 
-            var classInfo = new ClassInfo(clazz.isInterface(), className, superClassName, methodInfos);
+            var classInfo = new ClassInfo(clazz.isInterface(), className, superClassName, methodInfos, fieldInfos);
             if (clazz.getSuperclass() != null) {
                 toProcess.addFirst(clazz.getSuperclass().getName().replace('.', '/'));
             }

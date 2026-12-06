@@ -177,6 +177,30 @@ public final class ExtendedFrame extends Frame<BasicValue> {
     //
 
     /**
+     * Is "this" needed to restore this frame?
+     * That is the case, if a value on the stack or in a needed local is "this" or
+     * has been loaded from a final field of "this",
+     * because these values are not saved, but loaded again from "this".
+     * <p>
+     * Needed locals are checked too,
+     * so "this" is available whenever such a value may be loaded onto the stack later on.
+     */
+    public boolean isThisNeeded() {
+        for (var i = 0; i < getStackSize(); i++) {
+            if (getStack(i) instanceof ExtendedValue value && value.isFromThis()) {
+                return true;
+            }
+        }
+        for (int local : neededLocals) {
+            if (getLocal(local) instanceof ExtendedValue value && value.isFromThis()) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * Get the lowest needed local holding the given value.
      *
      * @param value

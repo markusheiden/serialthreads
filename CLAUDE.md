@@ -56,13 +56,13 @@ The transformation makes code unreachable (the code following an interrupt in an
 
 All numbers are measured with jem (`./gradlew c64Benchmark`: C64 idling at the BASIC prompt, ns per clock tick, lower is better). Single runs of the same code differ by up to 6 ns/tick and the first run of a series tends to be faster, so compare variants only by several alternating rounds (jars of both variants, order swapped each round) and judge by the mean difference and its standard error.
 
-| Strategy | ns/tick (mean of 7 alternating rounds) |
+| Strategy | ns/tick (mean of 10 alternating rounds) |
 |---|---|
-| `FREQUENT3` | 144.8 |
-| `FREQUENT4` | 146.7 |
-| `FREQUENT5` | 150.2 |
+| `FREQUENT3` | 144.5 |
+| `FREQUENT4` | 147.2 |
+| `FREQUENT5` | 150.7 |
 
-`FREQUENT5` is about 3% slower than `FREQUENT3` and `FREQUENT4` for jem, though it generates the least code (about 12% fewer instructions than `FREQUENT4`). Its lazy restore can only pay off for deep call stacks whose outer frames stay captured over many interrupts. jem has none of them: just the CPU has frames below `run()` at all, and on average 0.25 continuations are called per resume. The call of a continuation is an interface call, which the JIT compiler just inlines, if its call site in `Stack.resume()` sees at most two receivers or one receiver with at least 90% of the calls; with jem it sees more than 100 (one per opcode class).
+`FREQUENT5` is about 4% slower than `FREQUENT3` (6.2 ± 1.0 ns/tick) and 2% slower than `FREQUENT4` (3.5 ± 0.9 ns/tick) for jem, though it generates the least code (about 12% fewer instructions than `FREQUENT4`). Its lazy restore can only pay off for deep call stacks whose outer frames stay captured over many interrupts. jem has none of them: just the CPU has frames below `run()` at all, and on average 0.25 continuations are called per resume. The call of a continuation is an interface call, which the JIT compiler just inlines, if its call site in `Stack.resume()` sees at most two receivers or one receiver with at least 90% of the calls; with jem it sees more than 100 (one per opcode class).
 
 Optimizations and their measured effect:
 
@@ -74,8 +74,8 @@ Optimizations and their measured effect:
 | Return values via the frame of the caller | `FREQUENT5` | not measurably changed (0.0 ± 0.7 ns/tick) |
 | Lambda continuation instead of a method handle | `FREQUENT5` | not measurably changed (-0.4 ± 0.4 ns/tick); about 150 KB more class metadata (one hidden class per reached capture site) |
 | Trailing interrupts | `FREQUENT5` | about 2% faster (-3.6 ± 1.4 ns/tick), continuation calls per resume reduced from 0.62 to 0.25 |
-| Storing owner and continuation just if changed | `FREQUENT5` | not measurably changed (-0.5 ± 1.0 ns/tick) |
-| Capturing and restoring the owner just if `this` is still used | `FREQUENT5` | not measurably changed, though `this` is unused after 66% of the capture sites |
+| Storing owner and continuation just if changed | `FREQUENT5` | not measurably changed (+0.6 ± 1.1 ns/tick) |
+| Capturing and restoring the owner just if `this` is still used | `FREQUENT5` | not measurably changed (0.0 ± 0.5 ns/tick), though `this` is unused after 66% of the capture sites |
 
 Rejected optimizations, do not retry them without new evidence:
 

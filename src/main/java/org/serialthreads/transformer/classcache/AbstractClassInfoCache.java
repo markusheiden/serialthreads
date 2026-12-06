@@ -183,6 +183,11 @@ public abstract class AbstractClassInfoCache implements IClassInfoCache {
     }
 
     @Override
+    public boolean isFinalField(String owner, String name, String desc) {
+        return getClassInfo(owner).isFinalField(name + desc);
+    }
+
+    @Override
     public void addClassInfo(String className, byte[] byteCode) {
         // Scan not yet loaded class with ASM to avoid circular class loading.
         logger.debug("  Direct ASM scan of {}", className);
@@ -300,7 +305,9 @@ public abstract class AbstractClassInfoCache implements IClassInfoCache {
      * @return ClassInfo.
      */
     protected ClassInfo scanClass(ClassInfoVisitor classInfoVisitor, Deque<String> toProcess) {
-        var result = new ClassInfo(classInfoVisitor.isInterface(), classInfoVisitor.getClassName(), classInfoVisitor.getSuperClassName(), classInfoVisitor.getMethods());
+        var result = new ClassInfo(
+                classInfoVisitor.isInterface(), classInfoVisitor.getClassName(), classInfoVisitor.getSuperClassName(),
+                classInfoVisitor.getMethods(), classInfoVisitor.getFields());
         if (classInfoVisitor.getSuperClassName() != null) {
             // Check super classes always first.
             toProcess.addFirst(classInfoVisitor.getSuperClassName());

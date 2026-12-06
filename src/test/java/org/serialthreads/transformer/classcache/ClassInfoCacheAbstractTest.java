@@ -71,11 +71,41 @@ abstract class ClassInfoCacheAbstractTest {
                 .isInstanceOf(NotTransformableException.class);
     }
 
+    /**
+     * Just final instance fields are final fields. They are inherited, if they are not private or hidden.
+     */
+    @Test
+    void testIsFinalField() {
+        assertThat(cache.isFinalField(name(Base.class), "finalField", "I")).isTrue();
+        assertThat(cache.isFinalField(name(Base.class), "privateFinalField", "I")).isTrue();
+        assertThat(cache.isFinalField(name(Base.class), "hiddenFinalField", "I")).isTrue();
+        assertThat(cache.isFinalField(name(Base.class), "field", "I")).isFalse();
+        assertThat(cache.isFinalField(name(Base.class), "STATIC_FINAL_FIELD", "I")).isFalse();
+        assertThat(cache.isFinalField(name(Base.class), "unknownField", "I")).isFalse();
+
+        assertThat(cache.isFinalField(name(Sub.class), "finalField", "I")).isTrue();
+        assertThat(cache.isFinalField(name(Sub.class), "privateFinalField", "I")).isFalse();
+        assertThat(cache.isFinalField(name(Sub.class), "hiddenFinalField", "I")).isFalse();
+        assertThat(cache.isFinalField(name(Sub.class), "field", "I")).isFalse();
+    }
+
     private static String name(Class<?> clazz) {
         return Type.getType(clazz).getInternalName();
     }
 
+    @SuppressWarnings("unused")
     static class Base {
+        static final int STATIC_FINAL_FIELD = 1;
+        final int finalField = 2;
+        private final int privateFinalField;
+        final int hiddenFinalField = 4;
+        int field = 5;
+
+        Base() {
+            // Not initialized at its declaration, because otherwise the field could be static.
+            privateFinalField = 3;
+        }
+
         @Interruptible
         private void privateMethod() {
         }
@@ -89,7 +119,10 @@ abstract class ClassInfoCacheAbstractTest {
         }
     }
 
+    @SuppressWarnings({"unused", "HidingField"})
     static class Sub extends Base {
+        int hiddenFinalField = 6;
+
         private void privateMethod() {
         }
 

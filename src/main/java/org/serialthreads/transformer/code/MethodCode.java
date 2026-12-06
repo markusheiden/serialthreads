@@ -176,6 +176,24 @@ public final class MethodCode {
     }
 
     /**
+     * Does the method assign its local 0, which holds "this" for non-static methods?
+     * Never the case for compiled Java code.
+     *
+     * @param method
+     *         Method.
+     */
+    public static boolean isThisAssigned(MethodNode method) {
+        for (var instruction : method.instructions) {
+            var store = store(instruction);
+            if (store != null && store.var == 0) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * Is the method abstract?.
      *
      * @param method

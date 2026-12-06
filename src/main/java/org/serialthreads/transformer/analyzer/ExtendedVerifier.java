@@ -2,18 +2,18 @@ package org.serialthreads.transformer.analyzer;
 
 import org.jspecify.annotations.Nullable;
 import org.objectweb.asm.Type;
+import org.objectweb.asm.tree.AbstractInsnNode;
+import org.objectweb.asm.tree.FieldInsnNode;
+import org.objectweb.asm.tree.analysis.AnalyzerException;
 import org.objectweb.asm.tree.analysis.BasicValue;
 import org.objectweb.asm.tree.analysis.SimpleVerifier;
 import org.serialthreads.transformer.classcache.IClassInfoCache;
 
-import java.util.HashSet;
 import java.util.List;
-import java.util.Objects;
 
 import static com.github.cowwoc.requirements10.java.DefaultJavaValidators.requireThat;
 import static org.objectweb.asm.tree.analysis.BasicValue.UNINITIALIZED_VALUE;
-import static org.serialthreads.transformer.analyzer.ExtendedValue.constantInLocals;
-import static org.serialthreads.transformer.analyzer.ExtendedValue.valueInLocals;
+import static org.serialthreads.transformer.analyzer.ExtendedValue.fieldOfThis;
 
 /**
  * Verifier which can merge extended values.
@@ -75,6 +75,22 @@ public class ExtendedVerifier extends SimpleVerifier {
     }
 
     @Override
+    public BasicValue unaryOperation(AbstractInsnNode insn, BasicValue value) throws AnalyzerException {
+        var result = super.unaryOperation(insn, value);
+        if (insn.getOpcode() == GETFIELD && insn instanceof FieldInsnNode field && isFinalFieldOfThis(field, value)) {
+            // A final field of "this" cannot change, so its value can be loaded again instead of being saved.
+            return fieldOfThis(result.getType(), new FinalField(field.owner, field.name, field.desc));
+        }
+
+        return result;
+    }
+
+    private boolean isFinalFieldOfThis(FieldInsnNode field, BasicValue owner) {
+        return owner instanceof ExtendedValue extendedOwner && extendedOwner.isThis() &&
+               classInfoCache.isFinalField(field.owner, field.name, field.desc);
+    }
+
+    @Override
     public BasicValue merge(BasicValue v, BasicValue w) {
         var result = super.merge(v, w);
         if (result.equals(UNINITIALIZED_VALUE)) {
@@ -88,17 +104,8 @@ public class ExtendedVerifier extends SimpleVerifier {
         var ev = (ExtendedValue) v;
         var ew = (ExtendedValue) w;
         if (!ev.equals(ew)) {
-            // The types differ -> create new value with merged constant and locals or
-            // the types are the same, but the constant or the locals have to be merged.
-
-            var isConstant = ev.isConstant() && ew.isConstant() && Objects.equals(ev.getConstant(), ew.getConstant());
-
-            var mergedLocals = new HashSet<>(ev.getLocals());
-            mergedLocals.retainAll(ew.getLocals());
-
-            return isConstant ?
-                    constantInLocals(result.getType(), ev.getConstant(), mergedLocals) :
-                    valueInLocals(result.getType(), mergedLocals);
+            // The types or the extended attributes differ -> create new value with the merged type and attributes.
+            return ev.merge(result.getType(), ew);
         }
 
         // The value and its locals have not been changed.

@@ -1,0 +1,130 @@
+# Speed review of FREQUENT4 and FREQUENT5
+
+Date: 2026-12-06
+
+Question: Can stores be eliminated or the byte code be shortened in the strategies FREQUENT4 and FREQUENT5,
+to reduce the runtime costs?
+
+Method: The code generators have been read, and the transformed byte code of jem has been dumped for both strategies
+(`CPU6510`, all its opcode classes and the VIC `DisplayUnit`).
+The counts below are from the CPU classes.
+
+None of the gains are measured. Each is expected to be around a percent or less of the time per tick.
+The pure shortenings cross no JIT inlining threshold (hot methods are 45 to 151 bytes, the limit is 325 bytes),
+so they only reduce the size of the byte code.
+
+## Store eliminations
+
+Ranked by how often they execute in jem.
+
+| # | Strategy | What | Where it runs | Saving |
+|---|----------|------|---------------|--------|
+| 1 | 5 | `Stack.resume()` and `frame.stack.frame = frame` in `run()` methods containing only interrupts | every tick, in the VIC and probably both CIAs | 1 reference store, 3 loads and a call per component and tick |
+| 2 | 4, 5 | Saving `this` and final fields of `this` from the operand stack into `stackObjectN` | about 1 to 2 times per CPU tick (estimate) | 1 reference store per capture; load, `checkcast` and null store per restore |
+| 3 | 5 | Eager `frame = previousFrame.next` in methods needing their frame only in capture code | every `read()`, so almost every CPU cycle | 1 load and null check |
+| 4 | 4, 5 | Clearing of reference slots after restoring them | every restored reference | 1 reference store each |
+| 5 | 4 | `previousFrame.owner = this` in frameless methods whose single tail call is a non-static self call | every call of e.g. `readBytePC` | 1 reference store |
+| 6 | 4 | Unused frame fetch when nothing is captured | every `write()` | 1 load and null check |
+
+### 1. `run()` with only interrupts (FREQUENT5)
+
+If `run()` calls no interruptible method other than interrupts, `stack.frame` always equals `stack.first`.
+So `Stack.resume()` never loops, and the store of the innermost frame at the interrupt rewrites the same value.
+`RunMethodTransformer` could omit both for such run methods.
+
+`DisplayUnit.run()` has exactly this shape. The `run()` of the CIA has not been checked,
+its `waitForTick()` is in `AbstractCIA`.
+
+### 2. Values derived from `this` on the operand stack (FREQUENT4 and 5)
+
+Of the 429 reference stack slots restored in the CPU classes:
+
+| Value | Slots |
+|-------|-------|
+| `this$0` of the opcode classes | 359 |
+| `this$0.state` | 62 |
+| `this` | 4 |
+| `state` | 3 |
+| `OPCODES` | 1 |
+
+Causes:
+
+- `this`: `CompactingStackCode.saveStack` just pops a value, if it is held in a *needed* local.
+  Local 0 often is not needed anymore after the call, so `this` is stored into the frame anyway.
+  Example: `CPU6510.readZeropageIndirectXAddressPC`.
+- `this$0`: javac loads it again for every nested call, so `or(read(addr()))` holds it twice on the stack.
+
+Fix:
+
+- Restore `this` with `aload_0` instead of saving it, regardless of whether local 0 is needed.
+- Let the analyzer mark values loaded from final fields of `this` (like it marks constants),
+  and reload them when restoring instead of saving them.
+
+Status: Implemented for `this` and for final fields of `this` (declared or inherited), see
+`ExtendedValue.isFromThis()`, `ExtendedVerifier` and `CompactingStackCode`.
+In the CPU classes of jem the stores of reference stack slots (captures and clearings) dropped from 1021 to 166 sites
+for both strategies. In FREQUENT5 the stores of the owner rose from 151 to 398 sites in return.
+The remaining 62 restored slots are `this$0.state`: The class info cache knows the final fields of all classes
+(`IClassInfoCache.isFinalField`), but `ExtendedValue` tracks a single field of `this` only, not a chain of fields.
+
+Effect per strategy:
+
+- FREQUENT4: Pure win, because copied methods are instance methods, so `this` is always available.
+- FREQUENT5: The copied method then needs the owner, so `needsOwner` has to become true for these restore points.
+  The frame of the opcodes is shared by all opcodes, so the owner will mostly be stored.
+  The net saving is about N-1 reference stores per capture, plus the null stores and the `checkcast`s when restoring.
+
+### 3. Lazy frame fetch (FREQUENT5)
+
+`CPU6510.read()` needs its own frame only in the rarely executed `!ready` loop.
+Its hot path just writes to the previous frame, but fetches the frame at the start of the method anyway.
+The frame could be fetched in the capture code, if it is used nowhere else.
+
+### 4. Clearing of reference slots (FREQUENT4 and 5)
+
+After restoring a reference from the frame, its slot is set to null: 429 sites in the CPU classes.
+Fix 2 removes nearly all of them there.
+Not clearing the remaining ones means that frames keep stale references until they are overwritten or reset.
+
+### 5. Owner store in frameless methods (FREQUENT4)
+
+A method without an own frame passes its previous frame to its tail call.
+If the tail call is a non-static self call, the called method stores the same owner into the same frame,
+so the store of the calling method is dead.
+
+### 6. Unused frame (FREQUENT4)
+
+`CPU6510.write()` has a single trailing interrupt and captures nothing, but `needsFrame()` is true anyway.
+So the frame is fetched, but never used. FREQUENT5 already avoids this.
+
+## Byte code shortening
+
+Size only, no effect on the JIT compiler expected.
+
+- Conditional stores of `owner` and `continuation` (FREQUENT5):
+  The unconditional form saves 13 bytes at each of the 446 continuation sites, and 8 bytes per owner site.
+  Frames are shared per depth by different methods, so below depth 1 the comparison mostly fails anyway.
+  The benchmark showed no gain for the conditional form (-0.5 ± 1.0 ns/tick).
+  Recommendation: Revert to unconditional stores. This answers the TODO in `MethodTransformer.captureContinuation`.
+- `goto` to the next instruction: 125 sites in FREQUENT5, 36 in FREQUENT4.
+  It is generated by the restore code dispatcher for a single restore point.
+  A peephole in `DeadCodeEliminator` saves 3 bytes each.
+- Default case "Invalid method pointer" of the restore code dispatcher:
+  11 bytes at 145 sites (FREQUENT5) and 239 sites (FREQUENT4).
+  For two restore points an `ifeq` could replace the `tableswitch`.
+- Leftovers: `aload_1; astore_2` for unused frames, `getfield previous` twice in a row in copied methods
+  of FREQUENT5, and `swap` before storing the return value of trailing interrupts.
+
+## In jem
+
+`OPCODES[readBytePC()].execute()` in `CPU6510.execute` saves the `OPCODES` array for every fetch of an opcode:
+One reference store when capturing, and a load, a `checkcast` and a null store when restoring.
+The variant `var b = readBytePC(); OPCODES[b].execute();` should leave nothing on the stack at this restore point.
+This has not been verified by a dump.
+
+## Not worth pursuing
+
+- Return values via the frame, the stores of `frame.method` and the `checkcast` of the owner:
+  Inherent to the protocol or already tested without gain.
+- The megamorphic call of `continuation.resume` in FREQUENT5:
+  Probably the bigger fixed cost per tick, but a question of the design, not of stores.

@@ -319,6 +319,26 @@ public abstract class TransformerIntegration_AbstractTest {
     }
 
     /**
+     * Test values on the stack which stem from "this": They are loaded again instead of being saved.
+     */
+    @Test
+    void testThisOnStack() {
+        var test = new TestThisOnStack();
+        manager = new SimpleSerialThreadManager(test);
+        for (var i = 0; i < TestThisOnStack.INTERRUPTS; i++) {
+            manager.execute(1);
+            assertThat(test.finished).as("finished after %d interrupts", i + 1).isFalse();
+        }
+
+        manager.execute(1);
+        assertThat(test.finished).isTrue();
+        assertThat(test.valueThis).isEqualTo(8);
+        assertThat(test.valueField).isEqualTo(231);
+        assertThat(test.valueAlias).isEqualTo(16);
+        assertThat(test.valueInner).isEqualTo(1020);
+    }
+
+    /**
      * Test interrupts in default methods of interfaces.
      */
     @Test

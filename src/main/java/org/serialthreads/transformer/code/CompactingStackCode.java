@@ -1,8 +1,10 @@
 package org.serialthreads.transformer.code;
 
+import org.objectweb.asm.tree.FieldInsnNode;
 import org.objectweb.asm.tree.InsnList;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
+import org.objectweb.asm.tree.VarInsnNode;
 import org.objectweb.asm.tree.analysis.BasicValue;
 import org.objectweb.asm.tree.analysis.Frame;
 import org.serialthreads.transformer.analyzer.ExtendedFrame;
@@ -15,6 +17,8 @@ import java.util.ArrayList;
 import java.util.Arrays;
 
 import static java.util.Objects.requireNonNull;
+import static org.objectweb.asm.Opcodes.ALOAD;
+import static org.objectweb.asm.Opcodes.GETFIELD;
 import static org.serialthreads.transformer.code.MethodCode.isNotStatic;
 import static org.serialthreads.transformer.code.MethodCode.isNotVoid;
 import static org.serialthreads.transformer.code.ValueCodeFactory.code;
@@ -54,8 +58,9 @@ public class CompactingStackCode extends AbstractStackCode {
         for (var stack = isCallNotVoid ? frameAfter.getStackSize() - 2 : frameAfter.getStackSize() - 1; stack >= 0; stack--) {
             var value = (ExtendedValue) frameAfter.getStack(stack);
             var lowestLocal = frameAfter.getLowestNeededLocal(value);
-            if (value.isConstant() || lowestLocal >= 0) {
-                // Just pop the value from stack, because the stack value is constant or stored in a local too.
+            if (value.isConstant() || lowestLocal >= 0 || value.isFromThis()) {
+                // Just pop the value from stack, because the stack value is constant, stored in a local too or
+                // can be loaded again from "this".
                 instructions.add(code(value).pop());
             } else {
                 instructions.add(code(value).pushStack(stackIndexes[stack], localFrame));
@@ -181,11 +186,31 @@ public class CompactingStackCode extends AbstractStackCode {
                 // The stack value was already stored in local variable -> load local.
                 logger.debug("        Detected value of local on stack: {} / local {}", value, lowestLocal);
                 instructions.add(code(value).load(lowestLocal));
+            } else if (value.isFromThis()) {
+                // The stack value is "this" or a final field of "this" -> load it again.
+                logger.debug("        Detected value from this on stack: {}", value);
+                instructions.add(loadFromThis(value));
             } else {
                 // Normal case -> pop stack from frameAfter.
                 instructions.add(code(value).popStack(stackIndexes[stack], localFrame));
             }
         }
+    }
+
+    /**
+     * Load a value again, which is "this" or has been loaded from a final field of "this".
+     *
+     * @param value
+     *         Value.
+     */
+    private InsnList loadFromThis(ExtendedValue value) {
+        var instructions = new InsnList();
+        instructions.add(new VarInsnNode(ALOAD, 0));
+        var field = value.getThisField();
+        if (field != null) {
+            instructions.add(new FieldInsnNode(GETFIELD, field.owner(), field.name(), field.desc()));
+        }
+        return instructions;
     }
 
     /**

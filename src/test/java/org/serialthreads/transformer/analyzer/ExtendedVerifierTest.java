@@ -2,14 +2,18 @@ package org.serialthreads.transformer.analyzer;
 
 import org.junit.jupiter.api.Test;
 import org.objectweb.asm.Type;
+import org.objectweb.asm.tree.FieldInsnNode;
+import org.objectweb.asm.tree.analysis.BasicValue;
 import org.serialthreads.transformer.classcache.ClassInfoCacheASM;
 
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.objectweb.asm.Opcodes.GETFIELD;
 import static org.objectweb.asm.Type.INT_TYPE;
 import static org.objectweb.asm.tree.analysis.BasicValue.UNINITIALIZED_VALUE;
 import static org.serialthreads.transformer.analyzer.ExtendedValue.constantValue;
+import static org.serialthreads.transformer.analyzer.ExtendedValue.thisValue;
 import static org.serialthreads.transformer.analyzer.ExtendedValue.value;
 import static org.serialthreads.transformer.analyzer.ExtendedValue.valueInLocal;
 import static org.serialthreads.transformer.analyzer.ExtendedValueTest.assertEqualsValue;
@@ -85,6 +89,46 @@ class ExtendedVerifierTest {
         assertEqualsValue(value(interfaceType), verifier.merge(value(subImplType), value(interfaceType)));
     }
 
+    /**
+     * Test that the values loaded from final fields of "this" are marked and how marked values are merged.
+     */
+    @Test
+    void testFromThis() throws Exception {
+        var testType = Type.getType(TestSubFields.class);
+        var testName = testType.getInternalName();
+        var verifier = new ExtendedVerifier(
+                new ClassInfoCacheASM(getClass().getClassLoader()),
+                testType, Type.getType(TestFields.class), List.of(), false);
+
+        var thisValue = thisValue(testType);
+
+        // Just final fields of "this" are marked.
+        var finalField = new FieldInsnNode(GETFIELD, testName, "finalField", "I");
+        var fromFinalField = valueOf(verifier.unaryOperation(finalField, thisValue));
+        assertThat(fromFinalField.isFromThis()).isTrue();
+        assertThat(fromFinalField.getThisField()).isEqualTo(new FinalField(testName, "finalField", "I"));
+        var inheritedFinalField = new FieldInsnNode(GETFIELD, testName, "inheritedFinalField", "I");
+        assertThat(valueOf(verifier.unaryOperation(inheritedFinalField, thisValue)).getThisField())
+                .isEqualTo(new FinalField(testName, "inheritedFinalField", "I"));
+        var field = new FieldInsnNode(GETFIELD, testName, "field", "I");
+        assertThat(valueOf(verifier.unaryOperation(field, thisValue)).isFromThis()).isFalse();
+        assertThat(valueOf(verifier.unaryOperation(finalField, value(testType))).isFromThis()).isFalse();
+
+        // The mark survives a merge, if both values have the same origin.
+        assertThat(valueOf(verifier.merge(thisValue, thisValue.addLocal(0))).isFromThis()).isTrue();
+        assertThat(valueOf(verifier.merge(thisValue, value(testType))).isFromThis()).isFalse();
+        assertThat(valueOf(verifier.merge(fromFinalField, fromFinalField.addLocal(1))).getThisField())
+                .isEqualTo(new FinalField(testName, "finalField", "I"));
+        assertThat(valueOf(verifier.merge(fromFinalField, value(INT_TYPE))).isFromThis()).isFalse();
+    }
+
+    /**
+     * Convert the value to an extended value like {@link ExtendedFrame} does.
+     */
+    private static ExtendedValue valueOf(BasicValue value) {
+        return value instanceof ExtendedValue extendedValue ? extendedValue : value(value.getType());
+    }
+
     interface TestInterface {
     }
 
@@ -92,5 +136,16 @@ class ExtendedVerifierTest {
     }
 
     static class TestSubImpl extends TestImpl {
+    }
+
+    @SuppressWarnings("unused")
+    static class TestFields {
+        final int inheritedFinalField = 1;
+    }
+
+    @SuppressWarnings("unused")
+    static class TestSubFields extends TestFields {
+        final int finalField = 2;
+        int field = 3;
     }
 }

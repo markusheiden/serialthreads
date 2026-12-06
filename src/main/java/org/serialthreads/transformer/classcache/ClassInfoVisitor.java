@@ -2,6 +2,7 @@ package org.serialthreads.transformer.classcache;
 
 import org.jspecify.annotations.Nullable;
 import org.objectweb.asm.ClassVisitor;
+import org.objectweb.asm.FieldVisitor;
 import org.objectweb.asm.MethodVisitor;
 
 import java.util.Map;
@@ -12,7 +13,7 @@ import static org.objectweb.asm.Opcodes.ACC_INTERFACE;
 import static org.objectweb.asm.Opcodes.ASM9;
 
 /**
- * Visitor which checks all methods for the presence of the @Interruptible annotation.
+ * Visitor which checks all methods for the presence of the @Interruptible annotation and collects all fields.
  */
 public class ClassInfoVisitor extends ClassVisitor {
     private boolean isInterface;
@@ -22,11 +23,13 @@ public class ClassInfoVisitor extends ClassVisitor {
     private String @Nullable [] interfaceNames;
 
     private final Map<String, MethodInfo> methods;
+    private final Map<String, FieldInfo> fields;
 
     public ClassInfoVisitor() {
         super(ASM9);
 
         this.methods = new TreeMap<>();
+        this.fields = new TreeMap<>();
     }
 
     @Override
@@ -37,6 +40,13 @@ public class ClassInfoVisitor extends ClassVisitor {
         className = name;
         superClassName = superName;
         interfaceNames = interfaces;
+    }
+
+    @Override
+    public @Nullable FieldVisitor visitField(int access, String name, String desc, @Nullable String signature, @Nullable Object value) {
+        var info = new FieldInfo(access, name, desc);
+        fields.put(info.id(), info);
+        return null;
     }
 
     @Override
@@ -62,5 +72,9 @@ public class ClassInfoVisitor extends ClassVisitor {
 
     public Map<String, MethodInfo> getMethods() {
         return methods;
+    }
+
+    public Map<String, FieldInfo> getFields() {
+        return fields;
     }
 }

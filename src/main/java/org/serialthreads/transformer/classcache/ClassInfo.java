@@ -31,6 +31,8 @@ import static java.util.Objects.requireNonNull;
  *         All super classes or interfaces this class extends or implements.
  * @param methods
  *         All methods of this class and its super classes.
+ * @param fields
+ *         All fields of this class and its super classes.
  * @param interruptible
  *         The class has at least one interruptible method.
  */
@@ -41,6 +43,7 @@ public record ClassInfo(
         @Nullable Type superType,
         @Nullable String superClassName,
         Set<String> classes,
+        Map<String, FieldInfo> fields,
         Map<String, MethodInfo> methods,
         boolean interruptible) {
     /**
@@ -63,22 +66,18 @@ public record ClassInfo(
      *         Internal name of the direct super class.
      * @param declaredMethods
      *         Methods directly defined in the class and their interruptible status.
+     * @param declaredFields
+     *         Fields directly defined in the class.
      */
-    public ClassInfo(boolean isInterface, String className, @Nullable String superClassName, Map<String, MethodInfo> declaredMethods) {
+    public ClassInfo(
+            boolean isInterface, String className, @Nullable String superClassName,
+            Map<String, MethodInfo> declaredMethods, Map<String, FieldInfo> declaredFields) {
         var allClasses = new HashSet<String>();
         allClasses.add(className);
+        var allFields = new HashMap<>(declaredFields);
         var allMethods = new HashMap<>(declaredMethods);
         var anyMethodIsInterruptible = declaredMethods.values().stream()
                 .anyMatch(method -> isInterruptible(method) || isInterrupt(method));
-        this(
-                isInterface,
-                Type.getObjectType(className),
-                className,
-                superClassName != null ? Type.getObjectType(superClassName) : null,
-                superClassName,
-                allClasses,
-                allMethods,
-                anyMethodIsInterruptible);
 
         for (var method : declaredMethods.values()) {
             if (isInterrupt(method) && !method.desc().equals("()V")) {
@@ -87,6 +86,17 @@ public record ClassInfo(
                         " must not have parameters nor a return value");
             }
         }
+
+        this(
+                isInterface,
+                Type.getObjectType(className),
+                className,
+                superClassName != null ? Type.getObjectType(superClassName) : null,
+                superClassName,
+                allClasses,
+                allFields,
+                allMethods,
+                anyMethodIsInterruptible);
     }
 
     /**
@@ -97,6 +107,18 @@ public record ClassInfo(
      */
     public boolean hasSuperClass(String superClassName) {
         return classes.contains(superClassName);
+    }
+
+    /**
+     * Is the given field of this class a final instance field?.
+     * Such a field does not change anymore after the construction of its owner.
+     *
+     * @param fieldId
+     *         Field ID = name + desc.
+     */
+    public boolean isFinalField(String fieldId) {
+        var field = fields.get(fieldId);
+        return field != null && field.isFinal() && !field.isStatic();
     }
 
     /**
@@ -169,6 +191,14 @@ public record ClassInfo(
         var allClasses = new HashSet<>(classes);
         allClasses.addAll(classInfo.classes());
 
+        var allFields = new HashMap<>(fields);
+        classInfo.fields().forEach((fieldId, field) -> {
+            // Private fields are not inherited. Fields of this class hide the fields of the super class.
+            if (!field.isPrivate()) {
+                allFields.putIfAbsent(fieldId, field);
+            }
+        });
+
         var allMethods = new HashMap<>(methods);
         classInfo.methods().forEach((methodId, method) -> {
             if (method.isPrivate() || method.isInitializer()) {
@@ -202,6 +232,7 @@ public record ClassInfo(
                 superType,
                 superClassName,
                 allClasses,
+                allFields,
                 allMethods,
                 interruptible || classInfo.interruptible());
     }

@@ -48,6 +48,20 @@ public interface IClassInfoCache {
     boolean hasSuperClass(String clazz, String superClass);
 
     /**
+     * Check if the field is a final instance field.
+     * Such a field does not change anymore after the construction of its owner.
+     * Inherited fields are found too.
+     *
+     * @param owner
+     *         Internal name of the class used to access the field.
+     * @param name
+     *         Name of field.
+     * @param desc
+     *         Descriptor of field.
+     */
+    boolean isFinalField(String owner, String name, String desc);
+
+    /**
      * Check if the method is an executor.
      *
      * @param clazz

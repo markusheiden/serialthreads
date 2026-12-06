@@ -19,7 +19,10 @@ import java.util.SortedSet;
 import java.util.TreeSet;
 
 import static java.util.Objects.requireNonNull;
+import static org.serialthreads.transformer.analyzer.ExtendedValue.thisValue;
 import static org.serialthreads.transformer.code.MethodCode.isInterface;
+import static org.serialthreads.transformer.code.MethodCode.isNotStatic;
+import static org.serialthreads.transformer.code.MethodCode.isThisAssigned;
 import static org.serialthreads.transformer.code.MethodCode.load;
 import static org.serialthreads.transformer.code.MethodCode.store;
 
@@ -84,7 +87,8 @@ public class ExtendedAnalyzer extends Analyzer<BasicValue> {
         }
         var isInterface = isInterface(clazz);
 
-        return new ExtendedAnalyzer(new ExtendedVerifier(classInfoCache, classType, superClassType, interfaceTypes, isInterface));
+        return new ExtendedAnalyzer(
+                new ExtendedVerifier(classInfoCache, classType, superClassType, interfaceTypes, isInterface));
     }
 
     /**
@@ -126,6 +130,21 @@ public class ExtendedAnalyzer extends Analyzer<BasicValue> {
         }
 
         return result;
+    }
+
+    /**
+     * {@inheritDoc}
+     * <p>
+     * Marks "this" in the first frame, if it always holds the object the method has been called for.
+     * Constructors are excluded, because the final fields of their "this" are not yet initialized.
+     */
+    @Override
+    protected void init(String owner, MethodNode method) {
+        if (isNotStatic(method) && !method.name.equals("<init>") && !isThisAssigned(method)) {
+            // The first frame always exists, because the first instruction is always reachable.
+            var firstFrame = requireNonNull(getFrames()[0]);
+            firstFrame.setLocal(0, thisValue(firstFrame.getLocal(0).getType()));
+        }
     }
 
     /**
