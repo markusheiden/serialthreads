@@ -49,7 +49,10 @@ So this is a decision about the retention of objects, not just about speed.
   `las`, `lxa`, `sax`, `xaa`, about 150 call sites) are annotated with `@Interruptible`, but contain no interrupt.
   Prototype without these annotations: The byte code shrinks by 1984 bytes, but the instructions per tick change
   by ±0.02 % only. So detecting such methods in the transformer is not worth it.
-  The annotations may be removed in jem for clarity.
+  A warning of `InterruptibleProcessor` for such methods has been tried and dropped: About 90 lines and
+  a dependency on the tree API of javac for no measurable gain.
+  The annotations of the 6 final ones (`load`, `las`, `lax`, `lxa`, `sax`, `xaa`) can be removed in jem by hand.
+  `nop`, `alr`, `anc` and `arr` may be overridden, so they keep theirs.
 - Methods which always interrupt (e.g. `CPU6510.read`): Their callers could omit the check of the returned flag
   and the code after the call in original methods. Not prototyped. Estimate: One well predicted branch
   per call, at most 0.03 % of a tick of jem, and smaller original methods. It needs an analysis across methods.
