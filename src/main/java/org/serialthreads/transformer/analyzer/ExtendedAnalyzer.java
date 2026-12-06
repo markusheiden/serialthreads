@@ -3,6 +3,7 @@ package org.serialthreads.transformer.analyzer;
 import org.jspecify.annotations.Nullable;
 import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.IincInsnNode;
 import org.objectweb.asm.tree.MethodNode;
 import org.objectweb.asm.tree.analysis.Analyzer;
 import org.objectweb.asm.tree.analysis.AnalyzerException;
@@ -181,6 +182,10 @@ public class ExtendedAnalyzer extends Analyzer<BasicValue> {
             var store = store(instruction);
             if (store != null) {
                 frameBefore.neededLocals.remove(store.var);
+            }
+            if (instruction instanceof IincInsnNode increment) {
+                // An increment reads its local before writing it.
+                frameBefore.neededLocals.add(increment.var);
             }
 
             var froms = backflow.get(index);

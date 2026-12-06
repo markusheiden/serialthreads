@@ -1,136 +1,130 @@
-# Speed review of FREQUENT4 and FREQUENT5
+# Speed review of the transformers
 
-Date: 2026-12-06
+Date: 2026-12-06, state of the code: commit `a57fd71`.
 
-Question: Can stores be eliminated or the byte code be shortened in the strategies FREQUENT4 and FREQUENT5,
-to reduce the runtime costs?
+Questions:
 
-Method: The code generators have been read, and the transformed byte code of jem has been dumped for both strategies
-(`CPU6510`, all its opcode classes and the VIC `DisplayUnit`).
-The counts below are from the CPU classes.
+- Which features of the transformers have no or a negative effect on the runtime of the transformed code?
+- What can be removed without a loss of performance, to reduce the complexity?
+- Where can the transformed code still get faster, and what should be done next?
 
-None of the gains are measured. Each is expected to be around a percent or less of the time per tick.
-The pure shortenings cross no JIT inlining threshold (hot methods are 45 to 151 bytes, the limit is 325 bytes),
-so they only reduce the size of the byte code.
+Fixed issues are not listed here anymore, see the history of this file for them.
 
-## Store eliminations
+## Result
 
-Ranked by how often they execute in jem.
+- No feature of FREQUENT4 and FREQUENT5 has a negative effect, except the clearing of references, which is a cost by
+  design. The measured gain of each feature is listed under [Features](#features).
+- One removal of today costs performance: The unconditional store of the continuation in FREQUENT5.
+- The transformed code of jem is close to its limit: None of the remaining ideas gains more than 0.1 % there.
+  About 6 % of the instructions of a tick of jem are caused by the serial threads at all (estimate, see below).
+- About 200 lines of small features can be removed without a measurable loss of performance.
+  All strategies are kept, the old ones too.
 
-| # | Strategy | What | Where it runs | Saving |
-|---|----------|------|---------------|--------|
-| 1 | 5 | `Stack.resume()` and `frame.stack.frame = frame` in `run()` methods containing only interrupts | every tick, in the VIC and probably both CIAs | 1 reference store, 3 loads and a call per component and tick |
-| 2 | 4, 5 | Saving `this` and final fields of `this` from the operand stack into `stackObjectN` | about 1 to 2 times per CPU tick (estimate) | 1 reference store per capture; load, `checkcast` and null store per restore |
-| 3 | 5 | Eager `frame = previousFrame.next` in methods needing their frame only in capture code | every `read()`, so almost every CPU cycle | 1 load and null check |
-| 4 | 4, 5 | Clearing of reference slots after restoring them | every restored reference | 1 reference store each |
-| 5 | 4 | `previousFrame.owner = this` in frameless methods whose single tail call is a non-static self call | every call of e.g. `readBytePC` | 1 reference store |
-| 6 | 4 | Unused frame fetch when nothing is captured | every `write()` | 1 load and null check |
+## What to do next
 
-### 1. `run()` with only interrupts (FREQUENT5)
+Ranked by impact. "Measured" means measured with a prototype in a copy of this project, see [Method](#method).
 
-If `run()` calls no interruptible method other than interrupts, `stack.frame` always equals `stack.first`.
-So `Stack.resume()` never loops, and the store of the innermost frame at the interrupt rewrites the same value.
-`RunMethodTransformer` could omit both for such run methods.
+| # | What | Effect | Effort |
+|---|------|--------|--------|
+| 1 | Store the continuation conditionally again (FREQUENT5) | Measured: Stable call chains 4 to 16 % faster, jem unchanged | Small, revert of a part of `940fcf5` / `a57fd71` |
+| 2 | Small removals, see [Removable code](#removable-code) | About 200 lines, no measurable loss | Small each |
+| 3 | `StackFrame.nextFrame()` instead of the inlined null check | Measured: Byte code 3 % smaller, simpler generator, speed unchanged to slightly better | Small |
+| 4 | Speed of jem: Look outside of the transformers | Up to 8 % by the slow mode of the JIT compiler alone | Unknown |
 
-`DisplayUnit.run()` has exactly this shape. The `run()` of the CIA has not been checked,
-its `waitForTick()` is in `AbstractCIA`.
+## Open issues
 
-Status: Implemented, see `RunMethodTransformer.callsMethods()`.
-In jem the `run()` methods of `DisplayUnit` and `AbstractCIA` each lost their call of `Stack.resume()` and
-their store of the innermost frame. `CPU6510.run()` calls methods, so it keeps resuming.
+### Runtime of the transformed code
 
-### 2. Values derived from `this` on the operand stack (FREQUENT4 and 5)
+#### 1. Conditional store of the continuation (FREQUENT5)
 
-Of the 429 reference stack slots restored in the CPU classes:
+Since `940fcf5` / `a57fd71` the owner and the continuation are stored unconditionally when capturing.
+The unconditional store of the owner is fine, the one of the continuation is not.
 
-| Value | Slots |
-|-------|-------|
-| `this$0` of the opcode classes | 359 |
-| `this$0.state` | 62 |
-| `this` | 4 |
-| `state` | 3 |
-| `OPCODES` | 1 |
+Prototype on top of `a57fd71`: `if (frame.continuation != continuation) frame.continuation = continuation`,
+the owner stays unconditional. Cycles per tick with C2 and G1, compared to `a57fd71`:
 
-Causes:
+| Scenario | Conditional continuation |
+|----------|--------------------------|
+| Self recursive chain, depth 8 | -15 % |
+| Static chain, depth 8 | -16 % |
+| Chain across objects, same owner per depth | -7 % |
+| Chain of 8 distinct methods | -4 % (p = 0.06) |
+| Chain across objects, alternating owners per depth | -2 % |
+| CPU like interpreter | 0 % |
+| jem, idle / BASIC | not significant, +0.06 % instructions with C1 |
 
-- `this`: `CompactingStackCode.saveStack` just pops a value, if it is held in a *needed* local.
-  Local 0 often is not needed anymore after the call, so `this` is stored into the frame anyway.
-  Example: `CPU6510.readZeropageIndirectXAddressPC`.
-- `this$0`: javac loads it again for every nested call, so `or(read(addr()))` holds it twice on the stack.
+- The condition helps, when the same method is captured again and again at the same depth of the stack.
+  jem does not do that: Its frames are shared by many methods (opcodes), so the condition mostly fails.
+- The byte code of jem grows by 7 % (5700 bytes, 13 bytes per site). No method crosses an inlining limit by that.
+- The unconditional owner should stay: Its conditional form was 8 % slower for alternating owners,
+  neutral otherwise, and it raised `CPU6510.branchIf` of jem to 356 bytes, so C2 did not inline it
+  ("hot method too big", the limit is 325 bytes).
+- Details of the measurements before the removal: [Conditional stores](#conditional-stores-of-the-owner-and-the-continuation-frequent5).
 
-Fix:
+#### 2. `StackFrame.nextFrame()`
 
-- Restore `this` with `aload_0` instead of saving it, regardless of whether local 0 is needed.
-- Let the analyzer mark values loaded from final fields of `this` (like it marks constants),
-  and reload them when restoring instead of saving them.
+Each method with a frame starts with `frame = previousFrame.next; if (frame == null) frame = previousFrame.addFrame()`,
+11 bytes of inlined byte code. A method `StackFrame.nextFrame()` containing this needs 4 bytes at the call site
+and removes the branch from `ThreadCode.getNextFrame`.
 
-Status: Implemented for `this` and for values loaded from `this` via a chain of final fields (declared or inherited,
-of any class), e.g. `this$0.state`. See `ExtendedValue.isFromThis()`, `ExtendedVerifier`, `CompactingStackCode`
-and `IClassInfoCache.isFinalField`.
-In the CPU classes of jem the stores of reference stack slots (captures and clearings) dropped from 1021 sites
-to none for both strategies. In FREQUENT5 the stores of the owner rose from 151 to 426 sites in return.
+Prototype: The byte code of jem shrinks by 3 % (2422 bytes, 269 methods). Instructions per tick of jem with C1:
+±0.03 %. Cycles with C2: jem not significant, synthetic chains 0 to -5 %.
+So this is a simplification without a loss, not a speed-up.
 
-Effect per strategy:
+#### 3. Clearing of references
 
-- FREQUENT4: Pure win, because copied methods are instance methods, so `this` is always available.
-- FREQUENT5: The copied method then needs the owner, so `needsOwner` has to become true for these restore points.
-  The frame of the opcodes is shared by all opcodes, so the owner will mostly be stored.
-  The net saving is about N-1 reference stores per capture, plus the null stores and the `checkcast`s when restoring.
+After restoring a reference from a frame, its slot is set to null. The same applies to reference return values.
+This is a cost by design: -1 to -7 % for slots and -4 to -7 % for return values in scenarios which save references.
+jem has no such sites in the transformed classes anymore.
+Without the clearing, frames keep references until they are overwritten or reset.
+So this is a decision about the retention of objects, not just about speed.
 
-### 3. Lazy frame fetch (FREQUENT5)
+#### 4. Evaluated without a gain
 
-`CPU6510.read()` needs its own frame only in the rarely executed `!ready` loop.
-Its hot path just writes to the previous frame, but fetches the frame at the start of the method anyway.
-The frame could be fetched in the capture code, if it is used nowhere else.
+- Interruptible methods which never interrupt: 10 methods of `CPU6510` (`load`, `nop`, `lax`, `anc`, `alr`, `arr`,
+  `las`, `lxa`, `sax`, `xaa`, about 150 call sites) are annotated with `@Interruptible`, but contain no interrupt.
+  Prototype without these annotations: The byte code shrinks by 1984 bytes, but the instructions per tick change
+  by ±0.02 % only. So detecting such methods in the transformer is not worth it.
+  The annotations may be removed in jem for clarity.
+- Methods which always interrupt (e.g. `CPU6510.read`): Their callers could omit the check of the returned flag
+  and the code after the call in original methods. Not prototyped. Estimate: One well predicted branch
+  per call, at most 0.03 % of a tick of jem, and smaller original methods. It needs an analysis across methods.
+- Return values via the frame, the stores of `frame.method`, the `checkcast` of the owner in copied methods and
+  the megamorphic call of `continuation.resume` (FREQUENT5): Inherent to the protocol.
 
-Status: Implemented for original methods, see `OriginalMethodTransformer.isFrameLazy()`:
-If all interruptible method calls of a method are interrupts or tail calls, its frame is used by the capture code
-of its interrupts only, so it is fetched there instead of at the start of the method.
-In the CPU classes of jem this changes `CPU6510.read()` only. Copied methods get their frame as parameter.
+#### 5. Limit for jem
 
-The same applies to FREQUENT3 and FREQUENT4, see `OriginalMethodTransformer.isFrameLazy()` of both strategies.
-There tail calls get the frame of the method, so just methods whose interruptible method calls are all interrupts
-fetch their frame lazily. In FREQUENT4 the returns of original methods access the thread via the previous frame,
-because a lazy frame is not available there.
-In the CPU classes of jem (FREQUENT4) `CPU6510` is the only class which changed.
+A tick of jem needs about 2600 instructions with C2. A `run()` with interrupts only needs about 13 instructions
+per tick (VIC and both CIAs), the CPU like interpreter about 130 including its own work.
+So at most about 170 instructions per tick (6 %) are caused by the serial threads, and the remaining ideas above
+address a small part of it. More speed for jem has to come from jem itself or from the JIT compiler:
 
-### 4. Clearing of reference slots (FREQUENT4 and 5)
+- jem runs in a fast (about 2600 instructions per tick) or a slow mode (about 8 % more), depending on the JVM.
+  The cause is unknown. `-XX:TypeProfileWidth=4` and `-XX:-TieredCompilation` did not change that.
+- Without on stack replacement (`-XX:-UseOnStackReplacement`) the benchmark of jem needs 40 % more instructions
+  and 80 % more cycles per tick. So the loop of the clock depends on the quality of its OSR compilation.
+  This has not been investigated further.
 
-After restoring a reference from the frame, its slot is set to null: 429 sites in the CPU classes.
-Fix 2 removes nearly all of them there.
-Not clearing the remaining ones means that frames keep stale references until they are overwritten or reset.
+### Removable code
 
-### 5. Owner store in frameless methods (FREQUENT4)
+Nothing of this costs measurable performance. Lines are those of the main code.
 
-A method without an own frame passes its previous frame to its tail call.
-If the tail call is a non-static self call, the called method stores the same owner into the same frame,
-so the store of the calling method is dead.
+| What | Size | Evidence |
+|------|------|----------|
+| Lazy frame in FREQUENT3 and FREQUENT4 | 57 lines each | jem: 0.00 % instructions with C1. Synthetic: Not significant. In FREQUENT5 it gains 0.06 % in jem and 2 to 5 % of the instructions in synthetic scenarios, so it stays there |
+| Frameless interrupt in FREQUENT3 and FREQUENT4 (`isFramelessInterrupt`, `ThreadCode.capturesFrame`) | about 45 lines | 0.01 to 0.03 % instructions with C1 in jem, not measurable with C2. The smallest gain per line |
+| Checks of `TAG_TAIL_CALL` in `CompactingStackCode` | 3 checks | Identical byte code without them for FREQUENT and FREQUENT2 (jem and 4 synthetic scenarios). The other strategies never capture at tail calls. The liveness of the locals covers it |
+| Removal of the load of the owner of interrupts (`removeOwnerLoad`) | about 35 lines | No effect with C2, which removes the dead load itself. 0.2 % instructions with C1, 50 bytes in all of jem |
+| `ThreadCode`, `AbstractStackCode` and `CompactingStackCode` as three types | | There is one implementation only. Merging them changes no byte code |
 
-Status: Implemented for FREQUENT3 and FREQUENT4, see `MethodTransformer.requiresOwner()` of both strategies.
-In the CPU classes of jem the stores of the owner dropped from 305 to 291 sites (FREQUENT4).
-The other strategies are not affected: FREQUENT and FREQUENT2 store the owner when capturing only,
-FREQUENT5 stores it into the frame of the method itself when capturing, if it is still needed.
+- All strategies are kept. Neither FREQUENT4 nor FREQUENT5 is faster everywhere,
+  see [FREQUENT5 compared to FREQUENT4](#frequent5-compared-to-frequent4).
+- Keep: All features listed with a gain under [Features](#features), even the small ones.
 
-### 6. Unused frame (FREQUENT4)
+### Byte code shortening
 
-`CPU6510.write()` has a single trailing interrupt and captures nothing, but `needsFrame()` is true anyway.
-So the frame is fetched, but never used. FREQUENT5 already avoids this.
+Size only. Not started, the counts are from the CPU classes of jem before the latest commits.
 
-Status: Implemented for FREQUENT3 and FREQUENT4, see `MethodTransformer.needsFrame()` of both strategies and
-`ThreadCode.capturesFrame`: A method with a single interrupt, which captures nothing, needs no frame.
-It still stores its owner, because there is no called method which could do that.
-In the CPU classes of jem the frame fetches dropped from 582 to 578 sites (FREQUENT4): `write()` and one more method,
-each in the original and the copied method. The leftover `aload_3; astore 4` is listed under byte code shortening.
-
-## Byte code shortening
-
-Size only, no effect on the JIT compiler expected.
-
-- Conditional stores of `owner` and `continuation` (FREQUENT5):
-  The unconditional form saves 13 bytes at each of the 446 continuation sites, and 8 bytes per owner site.
-  Frames are shared per depth by different methods, so below depth 1 the comparison mostly fails anyway.
-  The benchmark showed no gain for the conditional form (-0.5 ± 1.0 ns/tick).
-  Recommendation: Revert to unconditional stores. This answers the TODO in `MethodTransformer.captureContinuation`.
 - `goto` to the next instruction: 125 sites in FREQUENT5, 36 in FREQUENT4.
   It is generated by the restore code dispatcher for a single restore point.
   A peephole in `DeadCodeEliminator` saves 3 bytes each.
@@ -139,71 +133,128 @@ Size only, no effect on the JIT compiler expected.
   For two restore points an `ifeq` could replace the `tableswitch`.
 - Leftovers: `aload_1; astore_2` for unused frames, `getfield previous` twice in a row in copied methods
   of FREQUENT5, and `swap` before storing the return value of trailing interrupts.
-
-## In jem
-
-`OPCODES[readBytePC()].execute()` in `CPU6510.execute` saves the `OPCODES` array for every fetch of an opcode:
-One reference store when capturing, and a load, a `checkcast` and a null store when restoring.
-The variant `var b = readBytePC(); OPCODES[b].execute();` should leave nothing on the stack at this restore point.
-This has not been verified by a dump.
-
-## Not worth pursuing
-
-- Return values via the frame, the stores of `frame.method` and the `checkcast` of the owner:
-  Inherent to the protocol or already tested without gain.
-- The megamorphic call of `continuation.resume` in FREQUENT5:
-  Probably the bigger fixed cost per tick, but a question of the design, not of stores.
-
-## Open issues
-
-As of 2026-12-06.
-
-### Store eliminations
-
-| # | Strategy | Status |
-|---|----------|--------|
-| 1 | 5 | Implemented |
-| 2 | 4, 5 | Implemented, leftovers see below |
-| 3 | 3, 4, 5 | Implemented |
-| 4 | 4, 5 | Open. No sites are left in the CPU classes after fix 2, other classes have not been counted |
-| 5 | 3, 4 | Implemented |
-| 6 | 3, 4 | Implemented |
-
-- 4: Without the clearing, frames keep stale references until they are overwritten or reset.
-
-Leftovers of fix 2:
-
-- Constructors are not marked by `ExtendedAnalyzer.init()`. This is no issue:
-  Constructors are never transformed and may not call interruptible methods (see `AbstractTransformer.transform`),
-  so they never capture anything.
-- The owner is stored at more sites in FREQUENT5 now (426 instead of 151).
-  Resolved: The owner is stored unconditionally now, see `MethodTransformer.captureContinuation`.
-  This has not been benchmarked again, it relies on the benchmark of the conditional form mentioned
-  under byte code shortening.
-
-### Byte code shortening
-
-The owner and the continuation are stored unconditionally in FREQUENT5 now, see `MethodTransformer.captureContinuation`
-and `ThreadCode.setContinuation`. This has not been benchmarked again.
-Not started: `goto` to the next instruction,
-the default case of the restore code dispatcher and the leftovers.
+- In original methods of FREQUENT5 each restore point stores the owner and the continuation.
+  At runtime just one of them is executed per call, so this is size only.
 
 ### Verification
 
-- No benchmark has been run after fix 2, so its effect on the runtime is unknown:
-  `./gradlew c64Benchmark` in jem, with `-Dserialthreads.strategy=FREQUENT4` too.
-- The default tests of jem have been run with the first version of fix 2 only.
-  With the final version (chains of final fields) just `CpuTest` and `KDormannTest` have been run, for both strategies.
-  Fixes 5 and 6 have been tested with the same two tests (FREQUENT4).
-- The long-running tests of jem (`CiaTest`, `AsapTest`, `BclarkTest`, `ShxyTest` and others) end with timeouts.
-  These occur without fix 2 too (7 timeouts without, 5 with fix 2), their cause is unknown.
-- Fix 1 has been tested with the groups cpu, vic, clock and none of jem (FREQUENT5):
-  5 of 254 tests ended with timeouts, `KDormannTest` and `BclarkTest` of these pass when run on their own.
-- Fix 3 has been tested with the groups cpu, cia and none of jem (FREQUENT5), under heavy load of the machine:
-  17 of 373 tests ended with timeouts. The 4 CPU tests of these (`KDormannTest`, `BclarkTest`, `ShxyTest`, `AsapTest`)
-  pass when run on their own. `CiaTest` on its own passes 91 of 93 tests with fixes 1 and 3, and without both:
-  `cia15` and one of the TOD tests (`hzsync2` with, `fix-min` without the fixes) end with timeouts.
-  `CiaNewTest` has not been rerun.
-- Fix 3 for FREQUENT3 and FREQUENT4 has been tested with `CpuTest` and `KDormannTest` of jem, which pass for both.
-  `KDormannTest` ended with a timeout in a first run with FREQUENT4 under heavy load of the machine.
-- The hint for `OPCODES[readBytePC()].execute()` in jem has not been verified by a dump.
+- The full test suite of jem has not been run with `a57fd71`. The benchmarks compare a checksum of the RAM and
+  the state of the CPU after 48 million ticks only, for FREQUENT4 and FREQUENT5.
+- The long-running tests of jem (`CiaTest`, `AsapTest`, `BclarkTest`, `ShxyTest`, `KDormannTest`) end with timeouts
+  under heavy load of the machine, and pass when run on their own. `cia15` and one of the TOD tests of `CiaTest`
+  end with timeouts even then. `CiaNewTest` has not been rerun.
+
+## Measurements
+
+### Method
+
+All features have been made switchable in a copy of this project, nothing has been changed in the project itself.
+The features have been measured with a copy of commit `b447a36` plus the first version of the lazy frame
+(original methods of FREQUENT5), the prototypes with a copy of `a57fd71`. Machine: M2 Max, JDK 27, G1.
+
+1. Byte code: The transformed classes of each variant have been compared with those of the baseline.
+   Identical byte code means, that the feature has no effect for this code.
+2. Correctness: jem has been run for 48 million ticks with a BASIC floating point loop,
+   the RAM and the state of the CPU have been compared by a checksum. The synthetic scenarios compare a sum.
+   All of about 600 combinations of feature, strategy and scenario matched.
+3. Instructions per tick with the C1 compiler only (`-XX:TieredStopAtLevel=1`), read via `proc_pid_rusage`:
+   They repeat within ±0.01 %, so single stores per tick are visible. Their sign is no proof for C2.
+4. Cycles and time per tick with C2: 6 to 10 JVMs per variant, medians.
+   The time varies by ±3 to 5 % between JVMs, so effects below about 3 % are not provable this way.
+5. Synthetic scenarios for code which differs from jem: Call chains of depth 2, 8 and 32 (self recursive, static,
+   8 distinct methods, across objects with the same or alternating owners per depth), interrupts at every level,
+   tail calls, references on the stack, reference return values, many locals, a `run()` with interrupts only
+   and a small CPU like interpreter. The stores have been measured with ParallelGC and ZGC too.
+
+A feature should only be removed, if it is without effect everywhere, or negative beyond the noise in all of these.
+
+### Features
+
+Gain: The loss when the feature is switched off. jem: Instructions per tick with C1, a tick has about 5500 instructions.
+Synthetic: Cycles per tick with C2.
+
+| Feature | Strategies | jem | Synthetic | Verdict |
+|---------|------------|-----|-----------|---------|
+| Tail calls reuse the frame | 5 | +2.3 to 2.5 % | +38 % to factor 4.5 | Keep |
+| Trailing interrupts | 5 | +2.0 % | +5 to 47 % | Keep |
+| `run()` without resume | 5 | +2.9 % | +7 % | Keep |
+| Tail calls | 3, 4 | +0.9 to 1.1 % | +8 to 13 % | Keep |
+| Frameless methods with a tail call | 3, 4 | +0.4 to 0.6 % | +8 % | Keep |
+| Fast slots | all | +0.3 to 0.5 % | +5 to 40 % for shallow stacks | Keep |
+| Loading `this` and its final fields again | all | 4: +0.37 %, 5: +0.12 to 0.16 % | 4: +9 to 13 %, 5: +2 to 6 % | Keep |
+| Saving needed locals only | all | +0.03 to 0.11 % | up to factor 2 | Keep |
+| Duplicated locals, stack values held in a local | all | no sites | +7 to 23 % | Keep |
+| Constants on the stack | all | no sites | 4: +6 %, 5: none | Keep |
+| Owner only if needed after the restore point | 5 | +0.03 to 0.06 % | +2 to 12 % | Keep |
+| Lazy frame | 5 | +0.06 to 0.10 % | +2 to 5 % instructions | Keep |
+| Lazy frame | 3, 4 | 0.00 % | not significant | Removable |
+| Owner store in frameless methods | 3, 4 | +0.19 % | noise | Keep |
+| Frameless interrupt | 3, 4 | +0.01 to 0.03 % | noise | Removable, tiny |
+| Dead code elimination | all | +0.14 to 0.29 % | noise | Keep |
+| Method index only for more than one restore point | all | +0.07 % | about 0 | Keep |
+| Removing the load of the owner of interrupts | all | +0.2 % (C1 only) | 0 | Removable, size of the byte code only with C2 |
+| Tag of tail calls in `CompactingStackCode` | all | identical byte code | identical byte code (1, 2) | Removable |
+| Clearing of reference slots | all | no sites | -1 to -7 % | Cost by design |
+| Clearing of reference return values | all | no sites | -4 to -7 % | Cost by design |
+
+- Fast slots at depth 32: A slight loss in FREQUENT4 (-4 % cycles for the self recursive chain),
+  a gain in FREQUENT5 (+6 %).
+- The gains are not additive: Without tail calls FREQUENT3 and FREQUENT4 have no frameless methods either,
+  and loading `this` again includes its final fields.
+- FREQUENT and FREQUENT2 got byte code comparisons, checksums and baselines only. Their features are all in shared code.
+- With C2 the features below 0.5 % in jem are within the noise. Their gain is derived from the C1 instructions only.
+- Without frameless methods 4 to 6 of 8 JVMs of jem ended in the slow mode of the JIT compiler (FREQUENT4),
+  compared to 0 to 1 of 8 for the baseline.
+
+### Conditional stores of the owner and the continuation (FREQUENT5)
+
+Measured before the removal of both conditions. Cycles per tick with G1, compared to the conditional stores.
+Positive values are slower. "Both removed" is the switch in the copy, "Commit `a57fd71`" is this project.
+
+| Scenario | Both removed | Commit `a57fd71` |
+|----------|--------------|------------------|
+| Self recursive chain, depth 8 | +16 % | +13 % |
+| Static chain, depth 8 | +18 % | +18 % |
+| Chain of 8 distinct methods | +8 % | +8 % |
+| Chain across objects, alternating owners per depth | -7 % | -7 % |
+| Chain across objects, same owner per depth | +2 % (not significant) | 0 % |
+| CPU like interpreter | +2 % (not significant) | +2 % (not significant) |
+| jem, idle / BASIC | -0.7 % / -0.6 % (not significant) | -0.6 % / +0.6 % (not significant) |
+
+- Other garbage collectors: The sign depends on the scenario more than on the collector.
+  ParallelGC: Self recursive chain +21 %, alternating owners -8 %, same owner -8 %.
+  ZGC: Self recursive chain +7 %, static chain +10 %, same owner -2 %.
+- The effect is not additive: In the self recursive chain each store on its own is neutral, only both together
+  cost 16 %. In the static chain, which has no owner, the store of the continuation alone costs 16 %.
+  The cause is unknown.
+- The owner alone: Its unconditional store is neutral for the self recursive chain and 8 % faster
+  for alternating owners.
+
+### FREQUENT5 compared to FREQUENT4
+
+In jem both are equal within the noise with C2. With C1 FREQUENT5 needs 0.7 % less instructions (5520 instead of 5561,
+FREQUENT3 5572, FREQUENT2 7355, FREQUENT 7545). With C2 FREQUENT2 needs about 7 % and FREQUENT about 16 % more cycles.
+
+Outside of jem the shape of the call stack decides. Cycles per tick with C2:
+
+| Scenario | FREQUENT5 | FREQUENT4 |
+|----------|-----------|-----------|
+| Self recursive chain, depth 2 | 35 | 26 |
+| Self recursive chain, depth 8 | 114 | 118 |
+| Self recursive chain, depth 32 | 501 | 596 |
+| Depth 32, the leaf interrupts 8 times | 81 | 213 |
+| Interrupts at every level, depth 2 | 19 | 11 |
+| Interrupts at every level, depth 32 | 35 | 79 |
+| Chain of tail calls, depth 32 | 75 | 340 |
+
+FREQUENT5 is 30 to 65 % slower for shallow stacks which are unwound completely at each tick.
+It is clearly faster for deep stacks and for stacks which are interrupted repeatedly.
+These numbers stem from a run with several JVMs in parallel, so just the big differences count.
+
+### Limits
+
+- The features have been measured before the commits `6d984d2` to `a57fd71`. Just the conditional stores,
+  the lazy frame and the prototypes have been measured with `a57fd71`.
+- The removals under [Removable code](#removable-code) have been evaluated by switches, byte code comparisons and
+  usages. None of them has been carried out, so the tests of this project have not been run without that code.
+- The raw data, the switches and the synthetic scenarios are not part of this project.

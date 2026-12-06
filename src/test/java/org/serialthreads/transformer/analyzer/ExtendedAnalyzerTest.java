@@ -1,6 +1,7 @@
 package org.serialthreads.transformer.analyzer;
 
 import org.junit.jupiter.api.Test;
+import org.objectweb.asm.tree.IincInsnNode;
 import org.objectweb.asm.tree.InsnNode;
 import org.objectweb.asm.tree.JumpInsnNode;
 import org.objectweb.asm.tree.LabelNode;
@@ -19,6 +20,7 @@ import static org.objectweb.asm.Opcodes.IFEQ;
 import static org.objectweb.asm.Opcodes.ILOAD;
 import static org.objectweb.asm.Opcodes.IRETURN;
 import static org.objectweb.asm.Opcodes.ISTORE;
+import static org.objectweb.asm.Opcodes.NOP;
 import static org.objectweb.asm.Type.DOUBLE_TYPE;
 import static org.objectweb.asm.Type.INT_TYPE;
 import static org.objectweb.asm.Type.LONG_TYPE;
@@ -195,6 +197,41 @@ class ExtendedAnalyzerTest {
         assertThat(requireNonNull(frames[2]).neededLocals).containsOnly(1);
         // Before IRETURN.
         assertThat(requireNonNull(frames[3]).neededLocals).isEmpty();
+    }
+
+    /**
+     * Test for backward flow analysis, that a local which is just incremented is needed:
+     * An increment reads its local before writing it.
+     */
+    @Test
+    void testBackflow_increment() throws Exception {
+        var method = new MethodNode(0, "test", "()V", null, new String[0]);
+        method.maxLocals = 2;
+        method.maxStack = 1;
+        var instructions = method.instructions;
+
+        var label1 = new LabelNode();
+
+        // 0: Define local1.
+        instructions.add(new InsnNode(ICONST_0));
+        instructions.add(new VarInsnNode(ISTORE, 1));
+
+        instructions.add(label1);
+        // 3: Endless loop which just increments local1, e.g. for (var i = 0; ; i++) {}.
+        instructions.add(new InsnNode(NOP));
+        instructions.add(new IincInsnNode(1, 1));
+        instructions.add(new JumpInsnNode(GOTO, label1));
+
+        var frames = analyzer.analyze("Test", method);
+
+        // Before ISTORE 1: Local 1 is overwritten -> Local 1 is not needed.
+        assertThat(requireNonNull(frames[1]).neededLocals).isEmpty();
+        // Before NOP: Local 1 will be incremented -> Local 1 is needed.
+        assertThat(requireNonNull(frames[3]).neededLocals).containsOnly(1);
+        // Before IINC 1: Local 1 is read -> Local 1 is needed.
+        assertThat(requireNonNull(frames[4]).neededLocals).containsOnly(1);
+        // Before GOTO: Local 1 will be incremented again -> Local 1 is needed.
+        assertThat(requireNonNull(frames[5]).neededLocals).containsOnly(1);
     }
 
     /**
