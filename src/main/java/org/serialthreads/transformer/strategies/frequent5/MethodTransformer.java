@@ -543,7 +543,7 @@ abstract class MethodTransformer extends AbstractMethodTransformer {
             // frame.owner = this;
             instructions.add(setOwner(localFrame));
         }
-        // if (frame.continuation != Owner::copy) frame.continuation = Owner::copy;
+        // frame.continuation = Owner::copy;
         var handle = new Handle(H_INVOKESTATIC, clazz.name, copyName, COPY_DESC, isInterface(clazz));
         instructions.add(threadCode.setContinuation(localFrame, handle));
         return instructions;

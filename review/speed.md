@@ -179,12 +179,13 @@ Leftovers of fix 2:
 - The owner is stored at more sites in FREQUENT5 now (426 instead of 151).
   Resolved: The owner is stored unconditionally now, see `MethodTransformer.captureContinuation`.
   This has not been benchmarked again, it relies on the benchmark of the conditional form mentioned
-  under byte code shortening. The continuation is still stored conditionally.
+  under byte code shortening.
 
 ### Byte code shortening
 
-The owner is stored unconditionally in FREQUENT5 now.
-Not started: Unconditional store of `continuation`, `goto` to the next instruction,
+The owner and the continuation are stored unconditionally in FREQUENT5 now, see `MethodTransformer.captureContinuation`
+and `ThreadCode.setContinuation`. This has not been benchmarked again.
+Not started: `goto` to the next instruction,
 the default case of the restore code dispatcher and the leftovers.
 
 ### Verification
