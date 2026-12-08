@@ -1,12 +1,14 @@
 package org.serialthreads.transformer.code;
 
 import org.objectweb.asm.tree.AbstractInsnNode;
+import org.objectweb.asm.tree.JumpInsnNode;
 import org.objectweb.asm.tree.LabelNode;
 import org.objectweb.asm.tree.MethodNode;
 import org.objectweb.asm.tree.analysis.Analyzer;
 import org.objectweb.asm.tree.analysis.AnalyzerException;
 import org.objectweb.asm.tree.analysis.BasicInterpreter;
 
+import static org.objectweb.asm.Opcodes.GOTO;
 import static org.objectweb.asm.tree.AbstractInsnNode.LABEL;
 
 /**
@@ -17,7 +19,7 @@ import static org.objectweb.asm.tree.AbstractInsnNode.LABEL;
  */
 public class DeadCodeEliminator {
     /**
-     * Remove all unreachable instructions of a method.
+     * Remove all unreachable instructions of a method, and all gotos to the instruction directly following them.
      * Removes the try catch blocks and the debug info of the locals too,
      * which do not cover any instruction afterwards.
      *
@@ -50,11 +52,44 @@ public class DeadCodeEliminator {
             }
         }
 
+        removed += removeJumpsToNext(method);
+
         if (removed > 0) {
             // Empty ranges are not allowed for try catch blocks and are meaningless for the debug info of locals.
             method.tryCatchBlocks.removeIf(tryCatchBlock -> isEmpty(tryCatchBlock.start, tryCatchBlock.end));
             if (method.localVariables != null) {
                 method.localVariables.removeIf(local -> isEmpty(local.start, local.end));
+            }
+        }
+
+        return removed;
+    }
+
+    /**
+     * Remove all gotos which jump to the instruction directly following them.
+     * The transformation generates them, e.g. for restore code dispatchers with a single restore point.
+     *
+     * @param method
+     *         Method to transform.
+     * @return Number of removed instructions.
+     */
+    // Identity is intended.
+    @SuppressWarnings("ReferenceEquality")
+    private static int removeJumpsToNext(MethodNode method) {
+        var removed = 0;
+        for (var instruction : method.instructions.toArray()) {
+            if (instruction.getOpcode() != GOTO) {
+                continue;
+            }
+
+            var target = ((JumpInsnNode) instruction).label;
+            // Search the target among the labels up to the next instruction.
+            for (var next = instruction.getNext(); next != null && next.getOpcode() < 0; next = next.getNext()) {
+                if (next == target) {
+                    method.instructions.remove(instruction);
+                    removed++;
+                    break;
+                }
             }
         }
 

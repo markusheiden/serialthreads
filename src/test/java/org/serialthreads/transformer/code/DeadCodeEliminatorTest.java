@@ -54,6 +54,32 @@ class DeadCodeEliminatorTest {
     }
 
     /**
+     * A goto to the instruction directly following it is removed, other gotos are kept.
+     */
+    @Test
+    void testEliminate_gotoNext() throws Exception {
+        var method = method();
+        var next = new LabelNode();
+        var other = new LabelNode();
+        var loop = new LabelNode();
+        method.instructions.add(new VarInsnNode(ILOAD, 0));
+        method.instructions.add(new JumpInsnNode(IFEQ, other));
+        method.instructions.add(new JumpInsnNode(GOTO, next));
+        method.instructions.add(new LabelNode());
+        method.instructions.add(next);
+        method.instructions.add(new InsnNode(ICONST_1));
+        method.instructions.add(new InsnNode(IRETURN));
+        method.instructions.add(other);
+        method.instructions.add(loop);
+        method.instructions.add(new JumpInsnNode(GOTO, loop));
+
+        var removed = DeadCodeEliminator.eliminateDeadCode(OWNER, method);
+
+        assertThat(removed).isEqualTo(1);
+        assertThat(opcodes(method)).containsExactly(ILOAD, IFEQ, ICONST_1, IRETURN, GOTO);
+    }
+
+    /**
      * Code after a return is removed, if it is not the target of a jump.
      */
     @Test
@@ -73,8 +99,9 @@ class DeadCodeEliminatorTest {
 
         var removed = DeadCodeEliminator.eliminateDeadCode(OWNER, method);
 
-        assertThat(removed).isEqualTo(4);
-        assertThat(opcodes(method)).containsExactly(GOTO, ICONST_1, IRETURN);
+        // The goto is removed too, because it jumps to the instruction directly following it afterwards.
+        assertThat(removed).isEqualTo(5);
+        assertThat(opcodes(method)).containsExactly(ICONST_1, IRETURN);
         // Labels are kept.
         assertThat(method.instructions.contains(unreachable)).isTrue();
     }
