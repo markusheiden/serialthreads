@@ -29,6 +29,7 @@ import java.util.Map;
 import static java.util.Objects.requireNonNull;
 import static org.objectweb.asm.Opcodes.ACONST_NULL;
 import static org.objectweb.asm.Opcodes.ALOAD;
+import static org.objectweb.asm.Opcodes.DUP;
 import static org.objectweb.asm.Opcodes.H_INVOKESTATIC;
 import static org.objectweb.asm.Opcodes.ICONST_0;
 import static org.objectweb.asm.Opcodes.ICONST_1;
@@ -412,17 +413,17 @@ abstract class MethodTransformer extends AbstractMethodTransformer {
 
         // Remove the owner of the replaced interrupt method call, if any.
         instructions.add(popOwner(interrupt));
+        instructions.add(pushPreviousFrame());
         var returnType = Type.getReturnType(method.desc);
         if (returnType.getSort() != VOID) {
             // Save return value into the previous frame.
             // previousFrame.returnXXX = returnValue;
+            instructions.add(new InsnNode(DUP));
             instructions.add(returnValue);
-            instructions.add(pushPreviousFrame());
-            instructions.add(code(returnType).pushFrameReturnValue());
+            instructions.add(code(returnType).setFrameReturnValue());
         }
         // This method is done, so the previous frame is the frame to resume at.
         // previousFrame.stack.frame = previousFrame;
-        instructions.add(pushPreviousFrame());
         instructions.add(threadCode.setInnermostFrame());
         // We are serializing.
         instructions.add(methodReturn(true));

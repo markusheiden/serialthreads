@@ -410,7 +410,6 @@ public abstract class AbstractValueCode implements IValueCode {
     @Override
     public InsnList pushFrameReturnValue() {
         var instructions = new InsnList();
-        // frame.returnXXX = stack;
         if (size == 1) {
             // Put frame before return value onto stack.
             instructions.add(new InsnNode(SWAP));
@@ -420,6 +419,14 @@ public abstract class AbstractValueCode implements IValueCode {
             // Remove duplicated frame from top of stack.
             instructions.add(new InsnNode(POP));
         }
+        instructions.add(setFrameReturnValue());
+        return instructions;
+    }
+
+    @Override
+    public InsnList setFrameReturnValue() {
+        var instructions = new InsnList();
+        // frame.returnXXX = stack;
         instructions.add(new FieldInsnNode(PUTFIELD, FRAME_IMPL_NAME, "return" + methodName, baseType.getDescriptor()));
         return instructions;
     }

@@ -121,6 +121,12 @@ public interface IValueCode {
     InsnList pushFrameReturnValue();
 
     /**
+     * Generate code to store a value as return value into a frame. Expects the frame and then the value on the stack.
+     * For return values which can be pushed after the frame, this avoids swapping both.
+     */
+    InsnList setFrameReturnValue();
+
+    /**
      * Generate code to restore the return value from a frame.
      * For strategies which pass return values via the frame of the caller instead of the thread.
      *
