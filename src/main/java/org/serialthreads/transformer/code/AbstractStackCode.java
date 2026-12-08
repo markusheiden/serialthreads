@@ -13,7 +13,7 @@ import org.objectweb.asm.tree.LdcInsnNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.TypeInsnNode;
 import org.objectweb.asm.tree.VarInsnNode;
-import org.serialthreads.context.IContinuation;
+import org.serialthreads.context.Continuation;
 import org.serialthreads.context.SerialThread;
 import org.serialthreads.context.SerialThreadManager;
 import org.serialthreads.context.Stack;
@@ -31,15 +31,18 @@ import static org.objectweb.asm.Opcodes.ASTORE;
 import static org.objectweb.asm.Opcodes.CHECKCAST;
 import static org.objectweb.asm.Opcodes.DUP;
 import static org.objectweb.asm.Opcodes.GETFIELD;
+import static org.objectweb.asm.Opcodes.GOTO;
 import static org.objectweb.asm.Opcodes.H_INVOKESTATIC;
 import static org.objectweb.asm.Opcodes.ICONST_0;
 import static org.objectweb.asm.Opcodes.ICONST_1;
+import static org.objectweb.asm.Opcodes.IFEQ;
 import static org.objectweb.asm.Opcodes.IF_ACMPEQ;
 import static org.objectweb.asm.Opcodes.INVOKESPECIAL;
 import static org.objectweb.asm.Opcodes.INVOKESTATIC;
 import static org.objectweb.asm.Opcodes.INVOKEVIRTUAL;
 import static org.objectweb.asm.Opcodes.NEW;
 import static org.objectweb.asm.Opcodes.PUTFIELD;
+import static org.objectweb.asm.Opcodes.RETURN;
 import static org.objectweb.asm.Opcodes.SWAP;
 import static org.serialthreads.transformer.code.IntValueCode.push;
 
@@ -47,22 +50,23 @@ import static org.serialthreads.transformer.code.IntValueCode.push;
  * Base code that is independent of stack frame storage algorithm.
  */
 public abstract class AbstractStackCode implements ThreadCode {
-    private static final String CONTINUATION_DESC = Type.getType(IContinuation.class).getDescriptor();
+    private static final String CONTINUATION_NAME = Type.getInternalName(Continuation.class);
+    private static final String CONTINUATION_DESC = Type.getType(Continuation.class).getDescriptor();
 
     /**
-     * Bootstrap method for continuations: {@link IContinuation#bootstrap}.
+     * Bootstrap method for continuations: {@link Continuation#bootstrap}.
      */
     private static final Handle CONTINUATION_BOOTSTRAP = new Handle(
             H_INVOKESTATIC,
-            Type.getInternalName(IContinuation.class),
+            CONTINUATION_NAME,
             "bootstrap",
             Type.getMethodDescriptor(
-                    Type.getType(IContinuation.class),
+                    Type.getType(Continuation.class),
                     Type.getType(MethodHandles.Lookup.class),
                     Type.getType(String.class),
                     Type.getType(Class.class),
                     Type.getType(MethodHandle.class)),
-            true);
+            false);
 
     private static final String OBJECT_DESC = Type.getType(Object.class).getDescriptor();
     private static final String MANAGER_NAME = Type.getType(SerialThreadManager.class).getInternalName();
@@ -292,8 +296,8 @@ public abstract class AbstractStackCode implements ThreadCode {
         var instructions = new InsnList();
         var unchanged = new LabelNode();
 
-        // The continuation is a dynamic constant, which is resolved once to a lambda calling the method.
-        // So it may be loaded twice without allocating, and both loads result in the same lambda.
+        // The continuation is a dynamic constant, which is resolved once to an object calling the method.
+        // So it may be loaded twice without allocating, and both loads result in the same object.
         var continuation = new ConstantDynamic("continuation", CONTINUATION_DESC, CONTINUATION_BOOTSTRAP, method);
 
         // if (frame.continuation == continuation) "GOTO" unchanged.
@@ -341,11 +345,40 @@ public abstract class AbstractStackCode implements ThreadCode {
     }
 
     @Override
-    public InsnList pushResume(int localFrame) {
+    public InsnList resume(int localFirstFrame, int localResumedFrame) {
         var instructions = new InsnList();
-        // stack = frame.stack.resume();
-        instructions.add(pushThread(localFrame));
-        instructions.add(new MethodInsnNode(INVOKEVIRTUAL, THREAD_IMPL_NAME, "resume", "()Z", false));
+        var loop = new LabelNode();
+        var exited = new LabelNode();
+        var done = new LabelNode();
+
+        // resumedFrame = firstFrame.stack.frame;
+        instructions.add(pushThread(localFirstFrame));
+        instructions.add(new FieldInsnNode(GETFIELD, THREAD_IMPL_NAME, "frame", FRAME_IMPL_DESC));
+        instructions.add(new VarInsnNode(ASTORE, localResumedFrame));
+
+        // while (resumedFrame != firstFrame) {
+        instructions.add(loop);
+        instructions.add(new VarInsnNode(ALOAD, localResumedFrame));
+        instructions.add(new VarInsnNode(ALOAD, localFirstFrame));
+        instructions.add(new JumpInsnNode(IF_ACMPEQ, done));
+
+        // Interrupted again: All not yet continued frames are still captured.
+        // if (resumedFrame.continuation.resume(resumedFrame)) return;
+        instructions.add(new VarInsnNode(ALOAD, localResumedFrame));
+        instructions.add(new FieldInsnNode(GETFIELD, FRAME_IMPL_NAME, "continuation", CONTINUATION_DESC));
+        instructions.add(new VarInsnNode(ALOAD, localResumedFrame));
+        instructions.add(new MethodInsnNode(INVOKEVIRTUAL, CONTINUATION_NAME, "resume", "(" + FRAME_IMPL_DESC + ")Z", false));
+        instructions.add(new JumpInsnNode(IFEQ, exited));
+        instructions.add(new InsnNode(RETURN));
+
+        // The method exited normally -> continue its caller.
+        // resumedFrame = resumedFrame.previous; }
+        instructions.add(exited);
+        instructions.add(pushPreviousFrame(localResumedFrame));
+        instructions.add(new VarInsnNode(ASTORE, localResumedFrame));
+        instructions.add(new JumpInsnNode(GOTO, loop));
+
+        instructions.add(done);
         return instructions;
     }
 }

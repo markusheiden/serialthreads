@@ -2,25 +2,22 @@ package org.serialthreads.transformer.strategies.frequent5;
 
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.InsnList;
-import org.objectweb.asm.tree.InsnNode;
-import org.objectweb.asm.tree.JumpInsnNode;
 import org.objectweb.asm.tree.LabelNode;
 import org.objectweb.asm.tree.MethodNode;
 import org.objectweb.asm.tree.analysis.AnalyzerException;
 import org.serialthreads.context.Stack;
 import org.serialthreads.transformer.classcache.IClassInfoCache;
+import org.serialthreads.transformer.code.ThreadCode;
 import org.serialthreads.transformer.strategies.MetaInfo;
 
 import java.util.List;
 
-import static org.objectweb.asm.Opcodes.IFEQ;
-import static org.objectweb.asm.Opcodes.RETURN;
 import static org.serialthreads.transformer.strategies.MetaInfo.TAG_INTERRUPT;
 
 /**
  * Method transformer for run methods.
  * <p>
- * The run method resumes the innermost captured frame via {@link Stack#resume()}.
+ * The run method resumes the innermost captured frame ({@link Stack#frame}), see {@link ThreadCode#resume}.
  * It continues itself not until all methods called by it have exited.
  * <p>
  * If the run method contains no interruptible method calls but interrupts, there are no other captured frames:
@@ -28,6 +25,11 @@ import static org.serialthreads.transformer.strategies.MetaInfo.TAG_INTERRUPT;
  * So the run method neither resumes nor sets the frame to resume at, it just continues itself.
  */
 class RunMethodTransformer extends MethodTransformer {
+    /**
+     * Local holding the frame which is continued, when resuming.
+     */
+    private final int localResumedFrame;
+
     /**
      * Constructor.
      *
@@ -40,6 +42,9 @@ class RunMethodTransformer extends MethodTransformer {
      */
     protected RunMethodTransformer(ClassNode clazz, MethodNode method, IClassInfoCache classInfoCache) {
         super(clazz, method, classInfoCache);
+
+        // The run method has no previous frame, so its local is free.
+        this.localResumedFrame = localPreviousFrame;
     }
 
     /**
@@ -61,6 +66,12 @@ class RunMethodTransformer extends MethodTransformer {
         nameLocals();
 
         return method;
+    }
+
+    @Override
+    protected void nameLocals() {
+        nameLocal(localResumedFrame, FRAME_IMPL_DESC, "resumedFrame");
+        nameLocal(localFrame, FRAME_IMPL_DESC, "frame");
     }
 
     @Override
@@ -100,12 +111,8 @@ class RunMethodTransformer extends MethodTransformer {
 
         if (callsMethods()) {
             // Continue the methods called by run, starting at the innermost captured frame.
-            // if (frame.stack.resume()) return;
-            var resumed = new LabelNode();
-            instructions.add(threadCode.pushResume(localFrame));
-            instructions.add(new JumpInsnNode(IFEQ, resumed));
-            instructions.add(new InsnNode(RETURN));
-            instructions.add(resumed);
+            // Returns, if the thread has been interrupted again.
+            instructions.add(threadCode.resume(localFrame, localResumedFrame));
         }
 
         // All methods called by run have exited -> continue run itself.

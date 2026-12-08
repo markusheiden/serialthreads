@@ -1,7 +1,8 @@
 # Speed review of the transformers
 
 Date: 2026-12-06, state of the code: commit `a57fd71` plus the conditional store of the continuation
-as dynamic constant.
+as dynamic constant. The measurements of [Features](#features) and later sections have been taken before the
+changes of the [resume path](#resume-path-of-frequent5) (2026-12-08).
 
 Questions:
 
@@ -28,10 +29,8 @@ Ranked by impact. "Measured" means measured with a prototype in a copy of this p
 
 | # | What | Effect | Effort |
 |---|------|--------|--------|
-| 1 | Continuations as subclasses of an abstract class instead of lambdas (FREQUENT5), see [Resume path](#resume-path-of-frequent5) | Measured: 6 to 14 % less instructions and up to 11 % less cycles in all scenarios which resume, jem -0.2 % instructions with C1 | Medium, about 60 lines, needs JDK 24 at runtime |
-| 2 | Loop of `Stack.resume()` inside of each `run()` (FREQUENT5) | Measured: 26 % less instructions and 11 % less cycles for threads of different classes in one JVM, ±5 % cycles for a single class, jem -0.5 % instructions with C1 | Small |
-| 3 | Small removals, see [Removable code](#removable-code) | About 200 lines, no measurable loss | Small each |
-| 4 | Speed of jem: Look outside of the transformers | Up to 8 % by the slow mode of the JIT compiler alone | Unknown |
+| 1 | Small removals, see [Removable code](#removable-code) | About 200 lines, no measurable loss | Small each |
+| 2 | Speed of jem: Look outside of the transformers | Up to 8 % by the slow mode of the JIT compiler alone | Unknown |
 
 ## Open issues
 
@@ -59,7 +58,7 @@ So this is a decision about the retention of objects, not just about speed.
   and the code after the call in original methods. Not prototyped. Estimate: One well predicted branch
   per call, at most 0.03 % of a tick of jem, and smaller original methods. It needs an analysis across methods.
 - Return values via the frame, the stores of `frame.method`, the `checkcast` of the owner in copied methods and
-  the megamorphic call of `continuation.resume` (FREQUENT5): Inherent to the protocol.
+  the megamorphic call of `Continuation.resume` (FREQUENT5): Inherent to the protocol.
 
 #### 3. Limit for jem
 
@@ -77,43 +76,45 @@ address a small part of it. More speed for jem has to come from jem itself or fr
 ### Resume path of FREQUENT5
 
 Where the time goes: The CPU like interpreter needs about 30 instructions and 9 cycles per tick without serial threads,
-and 129 instructions and 34 cycles with FREQUENT5. So about 100 instructions per tick are overhead for such code.
-The self recursive chain of depth 8 needs 146 instructions without and 527 with serial threads, about 24 per frame
+and 115 instructions and 31 cycles with FREQUENT5 (129 and 34 before the two changes below).
+So about 85 instructions per tick are overhead for such code.
+The self recursive chain of depth 8 needs 146 instructions without and 471 with serial threads (527 before), about 20 per frame
 which is captured and continued.
 
 What the overhead consists of, per tick of the CPU like interpreter:
 
-- One megamorphic call of `IContinuation.resume` via the itable, plus the call of the copied method.
+- One megamorphic call of `Continuation.resume` via the vtable, plus the call of the copied method.
 - About 12 instructions and 5 cycles for the write barriers of G1 (measured with Epsilon GC, which has none):
   `stack.frame` is stored at each interrupt, the owner and the continuation when a method is captured the first time.
 - The dispatch by `frame.method`, restoring the owner with a `checkcast`, and storing and loading the state.
 
-Prototypes on top of the current code, compared to it. Instructions and cycles per tick with C2:
+Two changes of the resume path have been implemented because of this. Measured against the code before them,
+6 forks each, FREQUENT5, depth 8, instructions and cycles per tick with C2 (the machine was loaded while measuring,
+so the cycles are less reliable than the instructions):
 
-| Scenario | Abstract class: instructions | Abstract class: cycles | Plus loop in `run()`: instructions | Plus loop in `run()`: cycles |
-|----------|------|------|------|------|
-| CPU like interpreter | -10 % | -8 % | -13 to -15 % | -7 to -11 % |
-| Chain of 8 distinct methods | -14 % | -9 % | -17 % | -15 % |
-| Self recursive chain, depth 2 / 8 / 32 | -8 / -10 / -11 % | -4 / -3 / -5 % | -8 / -11 / -16 % | -4 / -1 / -10 % |
-| Static chain, depth 8 | -10 % | -6 % | -11 % | -1 % |
-| Chain across objects, same / alternating owners | -11 / -8 % | -11 / -3 % | -8 / -9 % | -1 / -1 % |
-| Interrupts at every level, depth 8 | -6 % | -3 % | -9 % | +2 % |
-| 4 threads of different classes in one JVM | -3 % | +1 % | -29 % | -9 % |
-| Tail calls, `run()` with interrupts only | 0 % | 0 % | 0 % | 0 % |
-| jem (instructions with C1) | -0.2 % | not significant | -0.7 % | not significant |
+| Scenario | Instructions | Cycles |
+|----------|------|------|
+| CPU like interpreter | 129 -> 115 (-11 %) | -9 % |
+| Self recursive chain | 527 -> 471 (-11 %) | -1 % |
+| Static chain | 539 -> 478 (-11 %) | -2 % |
+| Chain across objects, same / alternating owners | -8.5 / -8.6 % | +1.6 / -1.1 % |
+| 4 threads of different classes in one JVM | 908 -> 649 (-28.5 %) | -10 % |
+| jem with C1 | -0.7 % | -1 % |
+| jem with C2 | 0.0 % | -3 %, not significant |
 
-1. Abstract class: `StackFrame.continuation` is of an abstract class instead of the interface `IContinuation`, so
-   it is called via the vtable. The bootstrap method of the dynamic constant defines a hidden subclass per copied
-   method (`Lookup.defineHiddenClass` with `NESTMATE`, generated by the class file API of the JDK), whose `resume`
+1. `Continuation` is an abstract class instead of an interface, so `resume` is called via the vtable instead of the
+   itable. The bootstrap method of the dynamic constant defines a hidden subclass per copied method
+   (`Lookup.defineHiddenClass` with `NESTMATE`, generated by the class file API of the JDK), whose `resume`
    calls the copied method. Lambdas cannot extend classes, so they cannot be used for this.
-   It is faster or equal everywhere. It needs JDK 24 at runtime for the class file API.
-2. Loop in `run()`: The JIT compilers profile the types of the continuations per call site.
-   `Stack.resume()` contains the only call site for all threads, so it gets megamorphic as soon as threads of
-   different classes run in one JVM, even if each of them just continues one or two methods.
-   With the loop of `Stack.resume()` generated into each `run()`, each class of threads has a profile of its own,
-   and C2 inlines the continued methods. The numbers of the single scenarios vary by ±5 % in cycles with it,
-   because their profile is clean anyway. A static method per class containing the loop gives the same results with C2,
-   but C1 does not inline it (jem: -0.05 % instead of -0.5 %).
+   The prototype of this change alone needed 6 to 14 % less instructions and up to 11 % less cycles in all scenarios
+   which resume, and was never slower. It needs JDK 24 at runtime for the class file API.
+2. The loop continuing the frames is generated into each `run()` (`ThreadCode.resume`) instead of being a method of
+   `Stack`: The JIT compilers profile the types of the continuations per call. A call shared by all threads gets
+   megamorphic as soon as threads of different classes run in one JVM, even if each of them just continues one or
+   two methods. With the loop in each `run()`, each class of threads has a profile of its own, and C2 inlines the
+   continued methods. For a single class of threads it changes the cycles by ±5 % only, because its profile is
+   clean anyway. A static method per class containing the loop gives the same results with C2,
+   but C1 does not inline it (jem: -0.05 % instead of -0.5 % instructions).
 
 Tried without a gain:
 
@@ -255,7 +256,7 @@ the owner is stored unconditionally. Cycles per tick with C2 and G1, negative va
   only both together cost 16 %. In the static chain, which has no owner, the unconditional store of the continuation
   alone cost 16 %. The cause is unknown.
 - The continuation is a dynamic constant (`ldc`, class file version 55 or higher) instead of a call site of
-  `invokedynamic`: Both loads of the constant result in the same lambda, so it is loaded once for the comparison and
+  `invokedynamic`: Both loads of the constant result in the same object, so it is loaded once for the comparison and
   once for the store, without `dup`, `pop`, `goto` and `swap`. Compared to the conditional store via `invokedynamic`
   this is 7 bytes shorter per site, and the self recursive and the static chain got 17 to 20 % faster again
   (11 % less instructions with C2). The chain of 8 distinct methods, the CPU like interpreter and jem did not change

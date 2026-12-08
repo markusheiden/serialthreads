@@ -2,8 +2,6 @@ package org.serialthreads.context;
 
 import org.jspecify.annotations.Nullable;
 
-import static java.util.Objects.requireNonNull;
-
 /**
  * Stack for all frames of a thread.
  */
@@ -20,7 +18,7 @@ public final class Stack implements SerialThread {
 
     /**
      * The currently active frame.
-     * For transformers which resume frames lazily, this is the frame to resume at, see {@link #resume()}:
+     * For transformers which resume frames lazily, this is the frame to resume at, see {@link Continuation}:
      * The innermost captured frame, or its previous frame, if its method has nothing left to do but to return.
      */
     public StackFrame frame;
@@ -79,34 +77,6 @@ public final class Stack implements SerialThread {
     @Override
     public String getName() {
         return name;
-    }
-
-    /**
-     * Resume the execution at the innermost captured frame.
-     * <p>
-     * Instead of restoring the whole call stack, just the method of the innermost captured frame is continued.
-     * The method of the previous frame is continued not until this method exits, and so on.
-     * The first frame belongs to the run method, which continues itself, when this method returns false.
-     * <p>
-     * Do NOT use, except for transformers!
-     *
-     * @return Whether the thread has been interrupted again.
-     */
-    // TODO markus 2026-12-05: Does this really belong here?
-    public boolean resume() {
-        var first = this.first;
-        var frame = this.frame;
-        while (frame != first) {
-            if (frame.continuation.resume(frame)) {
-                // Interrupted again: All not yet continued frames are still captured.
-                return true;
-            }
-
-            // The method exited normally -> continue its caller.
-            frame = requireNonNull(frame.previous);
-        }
-
-        return false;
     }
 
     /**

@@ -388,7 +388,7 @@ abstract class MethodTransformer extends AbstractMethodTransformer {
     }
 
     /**
-     * Set the frame of the method as the frame to resume at, see {@link Stack#resume()}.
+     * Set the frame of the method as the frame to resume at ({@link Stack#frame}).
      */
     protected InsnList setInnermostFrame() {
         // frame.stack.frame = frame;
@@ -529,7 +529,7 @@ abstract class MethodTransformer extends AbstractMethodTransformer {
 
     /**
      * Capture the owner and the continuation, which calls the copied method, into the frame.
-     * These are needed by {@link Stack#resume()} to continue the method.
+     * These are needed by the run method to continue the method.
      * <p>
      * The owner is just captured, if it is needed after the restore point, see {@link #needsOwner(MetaInfo)}.
      *

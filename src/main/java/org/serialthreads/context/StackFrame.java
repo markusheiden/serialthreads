@@ -23,11 +23,11 @@ public final class StackFrame implements Serializable {
 
     /**
      * Continues the execution of the method of this frame.
-     * Set when capturing the frame, used only by transformers which resume frames lazily, see {@link Stack#resume()}.
+     * Set when capturing the frame, used only by transformers which resume frames lazily, see {@link Continuation}.
      * Not serializable, so a deserialized thread cannot be resumed by these transformers.
      */
     @SuppressWarnings("NullAway.Init")
-    public IContinuation continuation;
+    public Continuation continuation;
 
     // Size of frame.
     private int size;

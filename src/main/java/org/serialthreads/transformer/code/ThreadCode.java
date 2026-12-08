@@ -306,11 +306,23 @@ public interface ThreadCode {
     InsnList pushPreviousFrame(int localFrame);
 
     /**
-     * Resume the innermost captured frame and push the result of {@link Stack#resume()} onto stack.
+     * Resume the execution at the innermost captured frame ({@link Stack#frame}) for a (void) run method.
+     * <p>
+     * Instead of restoring the whole call stack, just the method of the innermost captured frame is continued.
+     * The method of the previous frame is continued not until this method exits, and so on.
+     * If the thread is interrupted again, the generated code returns from the run method.
+     * Otherwise, the code following the generated code has to continue the run method, to which the first frame belongs.
+     * <p>
+     * This loop is part of each run method instead of being a method of {@link Stack},
+     * because the JIT compilers profile the types of the continuations per call:
+     * A call shared by all threads sees the continuations of all threads, so it cannot be inlined,
+     * whereas the call of a run method sees just the few continuations of its own thread.
      *
-     * @param localFrame
-     *         Number of local containing the first frame.
+     * @param localFirstFrame
+     *         Number of local containing the first frame, the one of the run method.
+     * @param localResumedFrame
+     *         Number of local for the frame which is continued.
      * @return Generated restore code.
      */
-    InsnList pushResume(int localFrame);
+    InsnList resume(int localFirstFrame, int localResumedFrame);
 }

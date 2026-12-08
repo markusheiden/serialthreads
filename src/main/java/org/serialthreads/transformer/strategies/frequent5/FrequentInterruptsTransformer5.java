@@ -4,8 +4,8 @@ import org.jspecify.annotations.Nullable;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.MethodNode;
 import org.objectweb.asm.tree.analysis.AnalyzerException;
+import org.serialthreads.context.Continuation;
 import org.serialthreads.context.SerialThreadExecutor;
-import org.serialthreads.context.Stack;
 import org.serialthreads.context.StackFrame;
 import org.serialthreads.transformer.NotTransformableException;
 import org.serialthreads.transformer.classcache.IClassInfoCache;
@@ -25,9 +25,9 @@ import static org.serialthreads.transformer.code.MethodCode.isRun;
  * the thread is fetched from the frame when needed.
  * The methods return, whether they have been interrupted, their return values are passed via the frame of the caller.
  * The call stack is restored lazily:
- * Each captured frame holds a continuation (a lambda) calling a static copy of its method,
+ * Each captured frame holds a {@link Continuation} calling a static copy of its method,
  * which gets the frame as its only parameter.
- * To resume a thread just the method of the innermost captured frame is continued, see {@link Stack#resume()}.
+ * To resume a thread just the method of the innermost captured frame is continued by the run method.
  * Its callers stay captured, each of them is continued not until its callee exits.
  * A method interrupted directly before returning a local, a constant or nothing is not continued at all,
  * it returns its value already when interrupting.

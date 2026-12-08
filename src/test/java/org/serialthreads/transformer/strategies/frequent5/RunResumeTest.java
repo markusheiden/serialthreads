@@ -1,11 +1,13 @@
 package org.serialthreads.transformer.strategies.frequent5;
 
 import org.junit.jupiter.api.Test;
+import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.FieldInsnNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
 import org.serialthreads.Interrupt;
 import org.serialthreads.Interruptible;
+import org.serialthreads.context.Continuation;
 import org.serialthreads.context.IRunnable;
 import org.serialthreads.transformer.Strategies;
 import org.serialthreads.transformer.classcache.ClassInfoCacheASM;
@@ -21,6 +23,8 @@ import static org.serialthreads.transformer.ByteCodes.readClass;
  * Test that run methods just resume other frames and just set the frame to resume at, if there are other frames.
  */
 class RunResumeTest {
+    private static final String CONTINUATION_NAME = Type.getInternalName(Continuation.class);
+
     /**
      * A run method containing just interrupts has no other frames to resume:
      * The frame to resume at is always its own.
@@ -52,11 +56,12 @@ class RunResumeTest {
     }
 
     /**
-     * Does the method call "Stack.resume()"?
+     * Does the method call "Continuation.resume(StackFrame)"?
      */
     private boolean resumes(MethodNode method) {
         for (var instruction : method.instructions) {
-            if (instruction instanceof MethodInsnNode methodCall && methodCall.name.equals("resume")) {
+            if (instruction instanceof MethodInsnNode methodCall &&
+                methodCall.owner.equals(CONTINUATION_NAME) && methodCall.name.equals("resume")) {
                 return true;
             }
         }
