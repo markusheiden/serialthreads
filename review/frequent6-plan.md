@@ -43,6 +43,37 @@ the jem classes with FREQUENT5:
 If the hot copies of jem have only one restore point, FREQUENT6 cannot be faster for jem; implement it anyway only
 for deep stacks / synthetic chains, if the user wants that.
 
+### Step 0 results (2026-12-08, jem idling at the BASIC prompt, FREQUENT5 of the uncommitted working tree)
+
+Tool: `scratchpad/step0/src/step0/Step0.java` (throwaway). Statically it transforms all jem classes with FREQUENT5 and
+simulates FREQUENT6 for every copy: `GOTO restore[p]` instead of the dispatcher, no `frame.method = p`, then
+`DeadCodeEliminator`. `frame.method = q != p` stays in as a size proxy for the continuation store. At runtime it counts
+the resumes per copy and restore point (`frame.method` at the copy's entry) during `C64Benchmark` (10 s, about
+70 M ticks).
+
+| Restore points | Copies | FREQUENT5 bytes | FREQUENT6 bytes | Factor |
+|---|---|---|---|---|
+| 1 | 133 | 3835 | 3835 | 1.00 |
+| 2 | 129 | 10176 | 10814 | 1.06 |
+| 3 | 3 | 444 | 525 | 1.18 |
+| 4 | 4 | 832 | 1138 | 1.37 |
+| Total | 269 | 15287 | 16312 | 1.07 |
+
+- Code size: the copies grow by about 1 KB (+7%). Removing the 288 `frame.method` stores from the original and run
+  methods saves about the same (~1.4 KB), so the total is about unchanged. The largest copy shrinks from 299 to 195
+  bytes. All copies are already below `FreqInlineSize` (325 bytes) with FREQUENT5, so smaller copies inline nothing more.
+- Dynamic: 71.9 M continuation calls, about 1 per tick (= 0.25 per thread resume). 44% of them go to copies with at
+  least 2 restore points: `branchIf` (k = 4, 14%), `readWordPC`, `CPU6510$166.execute` (k = 2, 14% each), and others.
+  Each of these saves a `getfield frame.method` plus an `IFEQ`/`tableswitch`, so about 0.44 × 2–3 instructions per
+  tick. 103 copies are resumed at 163 restore points, so FREQUENT6 would create about 60 more hidden classes.
+- Capture: per tick the `frame.method` int stores go away, but copies resumed at `p` that capture at `q ≠ p` (e.g.
+  `readWordPC` 0 → 1) store a reference instead (with a GC card mark). Net about zero.
+
+Verdict: the expected gain for jem is about one instruction per tick (rough estimate: well below 0.5% of a tick of
+about 143 ns), far below the 3–5% noise of the wall time and probably even below what C1 instruction counts show.
+FREQUENT6 would not be measurably faster for jem. It could only pay off for programs whose hot methods have many
+restore points (switch dispatch) or long methods where the restore points split off a lot of code.
+
 ## Step 1: Fork the package
 
 Prerequisite: the current uncommitted FREQUENT5 state (`Continuation` classes, resume loop per `run()`) is verified
