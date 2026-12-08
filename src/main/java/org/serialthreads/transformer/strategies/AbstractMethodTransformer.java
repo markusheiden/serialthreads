@@ -292,7 +292,6 @@ public abstract class AbstractMethodTransformer {
         }
 
         var defaultLabel = new LabelNode();
-        restores.replaceAll(label -> label != null ? label : defaultLabel);
 
         // switch(currentFrame.method) // Branch to specific restore code.
         instructions.add(threadCode.pushMethod(localFrame));
