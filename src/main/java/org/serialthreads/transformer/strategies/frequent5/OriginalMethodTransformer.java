@@ -8,7 +8,6 @@ import org.objectweb.asm.tree.analysis.AnalyzerException;
 import org.serialthreads.transformer.classcache.IClassInfoCache;
 
 import static org.objectweb.asm.Opcodes.ALOAD;
-import static org.objectweb.asm.Opcodes.ASTORE;
 import static org.serialthreads.transformer.code.MethodCode.isAbstract;
 
 /**
@@ -74,13 +73,10 @@ class OriginalMethodTransformer extends MethodTransformer {
 
         var instructions = new InsnList();
 
+        // A method without restore points needs no frame:
+        // Its return value, its tail calls and its trailing interrupts use the previous frame.
         // A lazy frame is fetched right before capturing it, see getFrameForInterrupt().
-        if (!needsFrame()) {
-            // Reuse previousFrame for return value.
-            // frame = previousFrame;
-            instructions.add(new VarInsnNode(ALOAD, localPreviousFrame));
-            instructions.add(new VarInsnNode(ASTORE, localFrame));
-        } else if (!isFrameLazy()) {
+        if (needsFrame() && !isFrameLazy()) {
             // frame = previousFrame.next; // etc.
             instructions.add(threadCode.getNextFrame(localPreviousFrame, localFrame, true));
         }
