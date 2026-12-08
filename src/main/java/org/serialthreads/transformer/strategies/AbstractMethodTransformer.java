@@ -43,6 +43,8 @@ import static org.objectweb.asm.Opcodes.CHECKCAST;
 import static org.objectweb.asm.Opcodes.DUP;
 import static org.objectweb.asm.Opcodes.GETFIELD;
 import static org.objectweb.asm.Opcodes.GOTO;
+import static org.objectweb.asm.Opcodes.IFEQ;
+import static org.objectweb.asm.Opcodes.IFLT;
 import static org.objectweb.asm.Opcodes.INVOKESPECIAL;
 import static org.objectweb.asm.Opcodes.INVOKEVIRTUAL;
 import static org.objectweb.asm.Opcodes.NEW;
@@ -277,6 +279,15 @@ public abstract class AbstractMethodTransformer {
         if (restores.size() == 1) {
             // Just one method call -> nothing to dispatch -> execute directly.
             instructions.add(new JumpInsnNode(GOTO, restores.get(0)));
+            return instructions;
+        }
+
+        if (restores.size() == 2) {
+            // Two restore codes -> a conditional jump is shorter than a switch.
+            // if (currentFrame.method == startIndex) "GOTO" first restore code, else "GOTO" second restore code.
+            instructions.add(threadCode.pushMethod(localFrame));
+            instructions.add(new JumpInsnNode(startIndex == 0 ? IFEQ : IFLT, restores.get(0)));
+            instructions.add(new JumpInsnNode(GOTO, restores.get(1)));
             return instructions;
         }
 
