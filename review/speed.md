@@ -287,6 +287,46 @@ FREQUENT5 is 30 to 65 % slower for shallow stacks which are unwound completely a
 It is clearly faster for deep stacks and for stacks which are interrupted repeatedly.
 These numbers stem from a run with several JVMs in parallel, so just the big differences count.
 
+### FREQUENT6: One copy per restore point
+
+Idea: FREQUENT5 has one copy per method, which dispatches to its restore code by `frame.method`.
+FREQUENT6 has one copy and one continuation per restore point, so the call of the continuation is the dispatch,
+see `review/frequent6-plan.md`. The run method keeps its dispatcher, because it is not continued via a continuation.
+
+Estimate before the implementation (2026-12-08, jem idling at the BASIC prompt, about 70 million ticks):
+All jem classes have been transformed with FREQUENT5, each copy has been split per restore point
+(`GOTO` to the restore code instead of the dispatcher, dead code elimination), and the resumes have been counted
+per copy and restore point.
+
+| Restore points | Copies | Bytes of code FREQUENT5 | Bytes of code split | Factor |
+|----------------|--------|-------------------------|---------------------|--------|
+| 1 | 133 | 3835 | 3835 | 1.00 |
+| 2 | 129 | 10176 | 10814 | 1.06 |
+| 3 | 3 | 444 | 525 | 1.18 |
+| 4 | 4 | 832 | 1138 | 1.37 |
+| Total | 269 | 15287 | 16312 | 1.07 |
+
+- About one continuation is called per tick (0.25 per resume of a thread). 44 % of these calls continue a copy with
+  at least 2 restore points, all in the CPU: `branchIf` (4 restore points, 14 %), `readWordPC` and the opcode
+  `CPU6510$166` (2 restore points, 14 % each).
+  Each of them saves the load of `frame.method` and a branch or switch: about 1 instruction per tick.
+- 103 copies are continued at 163 restore points, so about 60 more hidden classes for continuations.
+- All copies of FREQUENT5 are smaller than the limit for inlining hot methods (325 bytes) already.
+- Capturing: The store of `frame.method` is saved, but a copy capturing another restore point than its own
+  stores a continuation instead. About equal.
+
+Expectation: No measurable gain for jem. FREQUENT6 can just pay off for hot methods with many restore points.
+
+Implemented (2026-12-10), jem transformed with both strategies (263 classes):
+
+| | FREQUENT5 | FREQUENT6 |
+|---|-----------|-----------|
+| Copies | 269 | 416 |
+| Instructions | 29208 | 29324 (+0.4 %) |
+| Bytes of the classes | 616273 | 632243 (+2.6 %) |
+
+@@MEASURED@@
+
 ### Limits
 
 - The features have been measured before the commits `6d984d2` to `a57fd71`. Just the conditional stores and

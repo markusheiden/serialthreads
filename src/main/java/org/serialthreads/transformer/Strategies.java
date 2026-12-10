@@ -5,6 +5,7 @@ import org.serialthreads.transformer.strategies.frequent2.FrequentInterruptsTran
 import org.serialthreads.transformer.strategies.frequent3.FrequentInterruptsTransformer3;
 import org.serialthreads.transformer.strategies.frequent4.FrequentInterruptsTransformer4;
 import org.serialthreads.transformer.strategies.frequent5.FrequentInterruptsTransformer5;
+import org.serialthreads.transformer.strategies.frequent6.FrequentInterruptsTransformer6;
 
 /**
  * Available transformation strategies.
@@ -36,6 +37,11 @@ public class Strategies {
     public static final IStrategy FREQUENT5 = FrequentInterruptsTransformer5::new;
 
     /**
+     * Strategy of {@link FrequentInterruptsTransformer6}.
+     */
+    public static final IStrategy FREQUENT6 = FrequentInterruptsTransformer6::new;
+
+    /**
      * System property to select the default strategy by its name, e.g. {@value FrequentInterruptsTransformer5#STRATEGY}.
      */
     public static final String DEFAULT_PROPERTY = "serialthreads.strategy";
@@ -60,6 +66,7 @@ public class Strategies {
             case FrequentInterruptsTransformer3.STRATEGY -> FREQUENT3;
             case FrequentInterruptsTransformer4.STRATEGY -> FREQUENT4;
             case FrequentInterruptsTransformer5.STRATEGY -> FREQUENT5;
+            case FrequentInterruptsTransformer6.STRATEGY -> FREQUENT6;
             default -> throw new IllegalArgumentException("Unknown strategy " + name);
         };
     }

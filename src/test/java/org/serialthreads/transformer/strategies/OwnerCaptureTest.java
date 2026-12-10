@@ -22,12 +22,12 @@ import static org.serialthreads.transformer.ByteCodes.readClass;
  */
 class OwnerCaptureTest {
     static Stream<IStrategy> strategies() {
-        return Stream.of(Strategies.FREQUENT3, Strategies.FREQUENT4, Strategies.FREQUENT5);
+        return Stream.of(Strategies.FREQUENT3, Strategies.FREQUENT4, Strategies.FREQUENT5, Strategies.FREQUENT6);
     }
 
     /**
      * The strategies whose methods store their owner into the frame of their caller at their start.
-     * FREQUENT5 stores the owner into the frame of the method itself when capturing, if it is still needed.
+     * FREQUENT5 and FREQUENT6 store the owner into the frame of the method itself when capturing, if it is still needed.
      */
     static Stream<IStrategy> strategiesStoringAtEntry() {
         return Stream.of(Strategies.FREQUENT3, Strategies.FREQUENT4);

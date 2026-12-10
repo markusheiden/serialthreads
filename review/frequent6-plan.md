@@ -131,7 +131,7 @@ transformation time linear. Decide with the user whether the fallback is wanted 
 ## Step 4: Tests
 
 - Port the four tests of `frequent5` (`ContinuationStoreTest`, `LazyFrameTest`, `RunResumeTest`,
-  `FrequentInterruptsTransformer5_IntegrationTest`) to `frequent6`.
+  `FrequentInterruptsTransformer6_IntegrationTest`) to `frequent6`.
 - Add FREQUENT6 to the strategy lists of the shared tests (e.g. `OwnerCaptureTest`; grep for `FREQUENT5`).
 - New tests:
   - Number and names of the copies; no `tableswitch`/`frame.method` in copies; each copy starts with `GOTO` to its

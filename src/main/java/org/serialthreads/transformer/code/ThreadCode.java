@@ -280,6 +280,18 @@ public interface ThreadCode {
     InsnList setContinuation(int localFrame, Handle method);
 
     /**
+     * Set {@link StackFrame#continuation} to a continuation which is known to differ from the current one:
+     * "frame.continuation = method".
+     *
+     * @param localFrame
+     *         Number of local containing the current frame.
+     * @param method
+     *         Static method continuing the frame: {@code boolean (StackFrame)}.
+     * @return Generated capture code.
+     */
+    InsnList setChangedContinuation(int localFrame, Handle method);
+
+    /**
      * Set frame as the innermost captured frame: "frame.stack.frame = frame".
      *
      * @param localFrame

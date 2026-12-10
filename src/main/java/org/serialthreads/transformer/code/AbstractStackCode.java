@@ -298,7 +298,7 @@ public abstract class AbstractStackCode implements ThreadCode {
 
         // The continuation is a dynamic constant, which is resolved once to an object calling the method.
         // So it may be loaded twice without allocating, and both loads result in the same object.
-        var continuation = new ConstantDynamic("continuation", CONTINUATION_DESC, CONTINUATION_BOOTSTRAP, method);
+        var continuation = continuation(method);
 
         // if (frame.continuation == continuation) "GOTO" unchanged.
         instructions.add(new VarInsnNode(ALOAD, localFrame));
@@ -312,6 +312,29 @@ public abstract class AbstractStackCode implements ThreadCode {
         instructions.add(unchanged);
 
         return instructions;
+    }
+
+    @Override
+    public InsnList setChangedContinuation(int localFrame, Handle method) {
+        var instructions = new InsnList();
+        // frame.continuation = continuation;
+        instructions.add(new VarInsnNode(ALOAD, localFrame));
+        instructions.add(new LdcInsnNode(continuation(method)));
+        instructions.add(new FieldInsnNode(PUTFIELD, FRAME_IMPL_NAME, "continuation", CONTINUATION_DESC));
+        return instructions;
+    }
+
+    /**
+     * Continuation calling a method.
+     * <p>
+     * The continuation is a dynamic constant, which is resolved once to an object calling the method.
+     * So it may be loaded several times without allocating, and all loads result in the same object.
+     *
+     * @param method
+     *         Static method continuing a frame: {@code boolean (StackFrame)}.
+     */
+    private static ConstantDynamic continuation(Handle method) {
+        return new ConstantDynamic("continuation", CONTINUATION_DESC, CONTINUATION_BOOTSTRAP, method);
     }
 
     @Override
