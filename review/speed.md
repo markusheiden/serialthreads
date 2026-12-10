@@ -22,6 +22,13 @@ Fixed issues are not listed here anymore, see the history of this file for them.
   About 6 % of the instructions of a tick of jem are caused by the serial threads at all (estimate, see below).
 - About 200 lines of small features can be removed without a measurable loss of performance.
   All strategies are kept, the old ones too.
+- FREQUENT3 to FREQUENT6 are equally fast for jem within the noise (2026-12-10): Their medians differ by up to 0.8 %
+  (instructions) and 1.6 % (cycles), forks of the same strategy by up to 17 %.
+  Outside of jem the shape of the call stack decides, no strategy wins everywhere,
+  see [FREQUENT3 to FREQUENT6 compared](#frequent3-to-frequent6-compared).
+- The transformed code is about a fifth of a tick of jem: The VIC needs 64 to 67 % of the time, the CPU with its bus
+  19 to 22 %, the loop of the clock 7 %, the CIAs 5 %. The fast and slow modes of the JIT compiler are inside the VIC.
+- New ideas and their prototypes are listed in `review/ideas.md`.
 
 ## What to do next
 
@@ -30,7 +37,9 @@ Ranked by impact. "Measured" means measured with a prototype in a copy of this p
 | # | What | Effect | Effort |
 |---|------|--------|--------|
 | 1 | Small removals, see [Removable code](#removable-code) | About 200 lines, no measurable loss | Small each |
-| 2 | Speed of jem: Look outside of the transformers | Up to 8 % by the slow mode of the JIT compiler alone | Unknown |
+| 2 | jem: One call site per component in the loop of the clock, see `review/ideas.md` | Measured: 9 % less instructions, 3.5 to 11 % less cycles | Small, in jem |
+| 3 | jem: Slow mode of the JIT compiler, it is inside the VIC (`VIC.completeSpriteData`) | Up to 8 % instructions, 17 % cycles between forks | Unknown, in jem |
+| 4 | Chained resume as a new strategy on top of FREQUENT5, see `review/ideas.md` | Measured: 15 to 58 % in 5 of 18 synthetic scenarios, nothing for jem | Small |
 
 ## Open issues
 
@@ -68,7 +77,10 @@ So at most about 170 instructions per tick (6 %) are caused by the serial thread
 address a small part of it. More speed for jem has to come from jem itself or from the JIT compiler:
 
 - jem runs in a fast (about 2600 instructions per tick) or a slow mode (about 8 % more), depending on the JVM.
-  The cause is unknown. `-XX:TypeProfileWidth=4` and `-XX:-TieredCompilation` did not change that.
+  `-XX:TypeProfileWidth=4` and `-XX:-TieredCompilation` did not change that.
+  The modes are inside the VIC, not in the transformed code (2026-12-10): `VIC.completeSpriteData` needs 73 to 84
+  cycles per tick in normal forks and 137 to 143 in the slow ones, the CPU thread needs the same in all modes.
+  The cause inside the VIC is unknown. A third, rare mode needs about 3 % less instructions (about 2520).
 - Without on stack replacement (`-XX:-UseOnStackReplacement`) the benchmark of jem needs 40 % more instructions
   and 80 % more cycles per tick. So the loop of the clock depends on the quality of its OSR compilation.
   This has not been investigated further.
@@ -290,8 +302,8 @@ These numbers stem from a run with several JVMs in parallel, so just the big dif
 ### FREQUENT6: One copy per restore point
 
 Idea: FREQUENT5 has one copy per method, which dispatches to its restore code by `frame.method`.
-FREQUENT6 has one copy and one continuation per restore point, so the call of the continuation is the dispatch,
-see `review/frequent6-plan.md`. The run method keeps its dispatcher, because it is not continued via a continuation.
+FREQUENT6 has one copy and one continuation per restore point, so the call of the continuation is the dispatch.
+The run method keeps its dispatcher, because it is not continued via a continuation.
 
 Estimate before the implementation (2026-12-08, jem idling at the BASIC prompt, about 70 million ticks):
 All jem classes have been transformed with FREQUENT5, each copy has been split per restore point
@@ -338,12 +350,120 @@ so cycles and wall time do not count.
 FREQUENT6 needs 2 to 3 instructions per tick less with C1, about as estimated. That is 0.05 %, and with C2 it is
 within the noise of the forks. So FREQUENT6 is not measurably faster for jem, for about 3 % more byte code and
 about 60 more hidden classes. Its advantage is the simpler copied code (no `frame.method`, no dispatcher).
-Synthetic scenarios with hot methods with many restore points have not been measured.
+Synthetic scenarios with hot methods with many restore points have been measured later,
+see [FREQUENT3 to FREQUENT6 compared](#frequent3-to-frequent6-compared): FREQUENT6 is slower there.
 
 Tests: All tests of this project pass with FREQUENT6. The default test groups of jem have been run with FREQUENT6:
 432 of 448 pass, 16 time out. The timeouts depend on the load of the machine, not on the strategy:
 Reruns of the affected classes time out for FREQUENT5 as well, with varying tests
 (`cpu_decimal` and `shx-test` time out for both).
+
+### FREQUENT3 to FREQUENT6 compared
+
+Measured 2026-12-10 with commit `c2888a7`, JDK 27, G1, M2 Max. Checksums of the RAM and the state of the CPU after
+48 million ticks are identical for all four strategies (idle and BASIC floating point loop),
+the sums of all 18 synthetic scenarios too.
+
+#### jem
+
+C2, per tick, 8 forks per strategy and load, 3 measurements of 3 s after 8 s of warm-up per fork:
+
+| | FREQUENT3 | FREQUENT4 | FREQUENT5 | FREQUENT6 |
+|---|-----------|-----------|-----------|-----------|
+| Instructions, idle, median | 2615 | 2605 | 2597 | 2609 |
+| Instructions, BASIC, median | 2624 | 2618 | 2603 | 2613 |
+| Instructions, idle, range | 2519 to 2814 | 2602 to 2652 | 2526 to 2809 | 2520 to 2815 |
+| Cycles, idle, median (range) | 493 (449 to 525) | 499 (487 to 506) | 495 (466 to 524) | 501 (443 to 531) |
+| Cycles, BASIC, median (range) | 507 (503 to 545) | 507 (496 to 546) | 506 (463 to 538) | 513 (460 to 549) |
+| Instructions with C1 only, idle (upper cluster) | 5575 | 5560 | 5485 | 5482 |
+| Instructions with C1 only, BASIC (upper cluster) | 5573 to 5579 | 5568 to 5570 | 5497 to 5500 | 5496 to 5497 |
+
+- The medians differ by up to 0.8 % (instructions) and 1.6 % (cycles). Forks of the same strategy differ by up to 11 %
+  (instructions) and 17 % (cycles), because of the modes of the JIT compiler. So no strategy is measurably faster.
+- With C1 FREQUENT5 and FREQUENT6 need 1.4 % less instructions than FREQUENT3 and FREQUENT4.
+- All strategies hit the slow mode (about 2810 instructions) in 0 to 2 of 8 forks. FREQUENT4 had none of them for
+  idle in this run, but in later runs.
+
+Where the time goes (JFR, `jdk.ExecutionSample` every 1 ms, innermost frame, FREQUENT5, about 30000 samples per load):
+
+| Part | Idle | BASIC |
+|------|------|-------|
+| VIC | 67 % | 64 % |
+| CPU with its bus | 19 % | 22 % |
+| Loop of the clock and events | 8 % | 7 % |
+| CIAs | 5 % | 5 % |
+
+`VIC.completeSpriteData` alone needs 23 % and `DisplayUnit.updateMainBorder` 14 % of the time (idle).
+
+Cycles per tick of the CPU thread only (`CPU6510.run`, its copies and original methods, the bus), from the share of
+the samples times the cycles per tick. 6 forks per strategy and batch, means of three batches:
+
+| | FREQUENT4 | FREQUENT5 | FREQUENT6 |
+|---|-----------|-----------|-----------|
+| CPU thread | 115, 108, 106 | 109, 103, 111 | 118 (one batch) |
+| `run()` | 0 | 41 to 57, mean 47 | 45 to 58, mean 53 |
+| Copies | 65 to 77 | 19 to 22 | 21 to 24 |
+| Original methods | 1 to 2 | 7 to 11 | 8 to 9 |
+| Bus and state | 30 to 47 | 22 to 37 | 31 to 36 |
+| For comparison: loop of the clock (`SerialClock.doRun`) | 28 to 44 | 31 to 43 | 41 to 45 |
+
+- FREQUENT4 spends its time in the copies: It enters the call stack again from `run()`, with a dispatch per level
+  and an interface call for the opcode.
+- FREQUENT5 and FREQUENT6 spend it in `run()`: The call of `Continuation.resume` sees more than 100 classes
+  (163 for FREQUENT6). The hidden classes of the continuations have no frames of their own in the samples,
+  even with `-XX:+ShowHiddenFrames`, so their share is not separable from `run()`.
+- The sums are equal within about ±5 %, which is the difference between the batches. In the only batch with all three
+  strategies `run()` needs 18 % more for FREQUENT6 (53.5 instead of 45.3 cycles).
+- The loop of the clock needs about as much as the resume of the CPU thread, see `review/ideas.md`.
+
+`VicTest.spriteGap` (spritegap2 and spritegap3), which timed out with FREQUENT6 under load,
+passes with FREQUENT6 when run alone (2:14 min for both).
+
+#### Synthetic scenarios
+
+Cycles per tick with C2, medians of 4 forks. The machine was under load of other forks, so differences below
+about 10 % do not count. The values of FREQUENT4 and FREQUENT5 match the older ones of
+[FREQUENT5 compared to FREQUENT4](#frequent5-compared-to-frequent4).
+
+| Scenario | FREQUENT3 | FREQUENT4 | FREQUENT5 | FREQUENT6 |
+|----------|-----------|-----------|-----------|-----------|
+| Self recursive chain, depth 2 | 29 | 27 | 29 | 30 |
+| Self recursive chain, depth 8 | 125 | 121 | 93 | 97 |
+| Self recursive chain, depth 32 | 589 | 570 | 468 | 481 |
+| Depth 32, the leaf interrupts 8 times | 204 | 215 | 68 | 68 |
+| Interrupts at every level, depth 2 | 10 | 11 | 16 | 25 |
+| Interrupts at every level, depth 32 | 70 | 77 | 33 | 40 |
+| Chain of tail calls, depth 32 | 342 | 333 | 75 | 76 |
+| Chain of 8 distinct methods | 21 | 31 | 117 | 117 |
+| Static chain, depth 8 | 116 | 110 | 94 | 97 |
+| Chain across objects, alternating owners | 131 | 129 | 131 | 133 |
+| Chain across objects, same owner per depth | 138 | 129 | 125 | 135 |
+| CPU like interpreter | 37 | 40 | 32 | 33 |
+| CPU like interpreter, helper methods inlined by hand | 32 | 31 | 30 | 25 |
+| `run()` with interrupts only | 4 | 4 | 4 | 4 |
+| Method with 2 restore points, resumed at each in turn | 5 | 5 | 17 | 27 |
+| Method with 4 restore points, resumed at each in turn | 7 | 7 | 20 | 26 |
+| Method with 8 restore points below a chain of depth 8 | 50 | 49 | 51 | 51 |
+| 4 threads of different classes in one JVM | 101 | 113 | 128 | 128 |
+| CPU like interpreter next to a VIC like thread, both together | 228 | 229 | 218 | 222 |
+
+The last scenario runs the CPU like interpreter in turn with a thread which executes about 2000 instructions with
+regular branches per tick, like the VIC of jem. That thread alone needs 364 cycles per tick, the values are per tick
+of each thread, so the CPU like interpreter costs 2 * value - 364: 92, 94, 72 and 80 cycles instead of 32 to 40 alone.
+Its row and the rows of the CPU like interpreter and of the method with 2 restore points have been confirmed with
+6 forks on the idle machine (FREQUENT4, 5, 6: 39, 32, 32; 229, 218, 222; 5, 17, 26).
+
+- FREQUENT3 and FREQUENT4 are 3 to 5 times faster, when a few distinct methods unwind completely at each tick
+  (chain of 8 distinct methods, methods with 2 or 4 restore points): All calls of the copies are direct,
+  so C2 inlines them into one block. The self recursive chain of depth 2 is a tie.
+- FREQUENT5 and FREQUENT6 are up to 4.5 times faster for deep stacks, repeated interrupts and tail calls,
+  because the outer frames stay captured.
+- FREQUENT3 is faster than FREQUENT4 for chains returning values (21 instead of 31 cycles, 166 instead of 191
+  instructions): The thread is a local there, FREQUENT4 loads `frame.stack` for each return value.
+- FREQUENT6 is not faster than FREQUENT5, except for the hand inlined interpreter (25 instead of 30).
+  It is slower for methods with several restore points on shallow stacks (27 instead of 17, 25 instead of 16),
+  because the call in `run()` sees one class per restore point instead of one per method.
+  Next to the VIC like thread it is slower too (222 instead of 218, ranges 218 to 224 and 217 to 218).
 
 ### Limits
 
@@ -352,3 +472,5 @@ Reruns of the affected classes time out for FREQUENT5 as well, with varying test
 - The removals under [Removable code](#removable-code) have been evaluated by switches, byte code comparisons and
   usages. None of them has been carried out, so the tests of this project have not been run without that code.
 - The raw data, the switches and the synthetic scenarios are not part of this project.
+- The comparison of FREQUENT3 to FREQUENT6 has been measured partly under load of other forks and of a test run.
+  Instructions do not depend on that, cycles do.
