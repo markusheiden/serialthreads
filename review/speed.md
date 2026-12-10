@@ -325,7 +325,25 @@ Implemented (2026-12-10), jem transformed with both strategies (263 classes):
 | Instructions | 29208 | 29324 (+0.4 %) |
 | Bytes of the classes | 616273 | 632243 (+2.6 %) |
 
-@@MEASURED@@
+Measured with jem idling at the BASIC prompt, instructions of the whole JVM for a fixed number of ticks
+(`/usr/bin/time -l`), FREQUENT5 and FREQUENT6 forked in pairs. The machine was under load of other processes,
+so cycles and wall time do not count.
+
+| | FREQUENT5 | FREQUENT6 | Difference |
+|---|-----------|-----------|------------|
+| C1, 100 million ticks, instructions per tick (2 forks each) | 5533.5, 5528.5 | 5529.9, 5527.9 | -0.04 % |
+| C1, 200 million ticks, instructions per tick (2 forks each) | 5509.0, 5504.7 | 5507.4, 5499.8 | -0.06 % |
+| C2, 300 million ticks, instructions per tick (5 forks each) | 2664, 2690, 2703, 2640, 2683 (mean 2676) | 2663, 2668, 2675, 2642, 2708 (mean 2671) | -0.2 %, forks differ by 2.5 % |
+
+FREQUENT6 needs 2 to 3 instructions per tick less with C1, about as estimated. That is 0.05 %, and with C2 it is
+within the noise of the forks. So FREQUENT6 is not measurably faster for jem, for about 3 % more byte code and
+about 60 more hidden classes. Its advantage is the simpler copied code (no `frame.method`, no dispatcher).
+Synthetic scenarios with hot methods with many restore points have not been measured.
+
+Tests: All tests of this project pass with FREQUENT6. The default test groups of jem have been run with FREQUENT6:
+432 of 448 pass, 16 time out. The timeouts depend on the load of the machine, not on the strategy:
+Reruns of the affected classes time out for FREQUENT5 as well, with varying tests
+(`cpu_decimal` and `shx-test` time out for both).
 
 ### Limits
 
